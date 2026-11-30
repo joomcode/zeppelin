@@ -10,7 +10,7 @@
 # CONDITIONS OF ANY KIND, either express or implied. See the License for the
 # specific language governing permissions and limitations under the License.
 
-"""Package only explicit build outputs, never local configuration, notebooks or credentials."""
+"""Prepare a Docker context from the Apache distribution produced by Maven."""
 import hashlib
 import json
 from pathlib import Path
@@ -19,72 +19,37 @@ import subprocess
 import xml.etree.ElementTree as ET
 import zipfile
 
-ROOT = Path(__file__).resolve().parents[1]
-DEST = ROOT / 'joom/build-context'
-NS = {'m': 'http://maven.apache.org/POM/4.0.0'}
-VERSION = ET.parse(ROOT / 'pom.xml').findtext('m:version', namespaces=NS)
-REVISION = subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], text=True).strip()
-
-
-def copy(source, target):
-    if not source.is_file():
-        raise FileNotFoundError(source)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(source, target)
-
-
-def tree(source, target):
-    for path in source.rglob('*'):
-        if path.is_file():
-            # Never package a stale upstream PySpark left by an earlier build.
-            if source.name == 'spark' and path.relative_to(source).parts[0] == 'pyspark':
-                continue
-            # A previous upstream build can remain in target/interpreter after versioning.
-            if path.name.endswith('-0.12.1.jar'):
-                continue
-            copy(path, target / path.relative_to(source))
-
-
-if DEST.exists():
-    shutil.rmtree(DEST)
-DEST.mkdir(parents=True)
-overlay = DEST / 'overlay'
-copy(ROOT / 'bin/interpreter.sh', overlay / 'bin/interpreter.sh')
-for module in ['zeppelin-common', 'zeppelin-interpreter', 'zeppelin-zengine',
-               'zeppelin-server', 'zeppelin-jupyter-interpreter']:
-    artifact = ET.parse(ROOT / module / 'pom.xml').findtext('m:artifactId', namespaces=NS)
-    jar = f'{artifact}-{VERSION}.jar'
-    copy(ROOT / module / 'target' / jar, overlay / 'lib' / jar)
-
-shaded = f'zeppelin-interpreter-shaded-{VERSION}.jar'
-copy(ROOT / 'zeppelin-interpreter-shaded/target' / shaded, overlay / 'interpreter' / shaded)
-for name in ['spark', 'bigquery']:
-    tree(ROOT / 'interpreter' / name, overlay / 'interpreter' / name)
-for kind, name in [('Launcher', 'K8sStandardInterpreterLauncher'),
-                   ('NotebookRepo', 'GCSNotebookRepo'), ('NotebookRepo', 'S3NotebookRepo')]:
-    tree(ROOT / 'plugins' / kind / name, overlay / 'plugins' / kind / name)
-war = f'zeppelin-web-angular-{VERSION}.war'
-copy(ROOT / 'zeppelin-web-angular/target' / war, overlay / war)
-shiro = ROOT / 'joom/shiro-jakarta/target/shiro-remote-user-jakarta-0.12.1-joom-1.jar'
+root = Path(__file__).resolve().parents[1]
+version = ET.parse(root / 'pom.xml').findtext('{*}version')
+name = f'zeppelin-{version}-bin'
+release = root / 'zeppelin-distribution/target' / name / name
+context = root / 'joom/build-context'
+war = release / f'zeppelin-web-angular-{version}.war'
+with zipfile.ZipFile(war) as ui:
+    if 'index.html' not in ui.namelist() or not any(n.startswith('main.') for n in ui.namelist()):
+        raise ValueError('Angular WAR has no application bundle')
+for required in ['LICENSE', 'bin/zeppelin.sh', 'conf/zeppelin-site.xml.template',
+                 f'lib/zeppelin-server-{version}.jar', f'interpreter/zeppelin-interpreter-shaded-{version}.jar',
+                 'interpreter/spark/scala-2.12', 'interpreter/bigquery', 'interpreter/jdbc',
+                 'interpreter/livy', 'interpreter/md', 'interpreter/python', 'plugins/Launcher/K8sStandardInterpreterLauncher',
+                 'plugins/NotebookRepo/GCSNotebookRepo', 'plugins/NotebookRepo/S3NotebookRepo']:
+    if not (release / required).exists():
+        raise FileNotFoundError(required)
+if (release / 'interpreter/spark/pyspark').exists():
+    raise ValueError('Unexpected bundled PySpark in distribution')
+if context.exists():
+    shutil.rmtree(context)
+dist = context / 'distribution'
+shutil.copytree(release, dist)
+shiro = root / f'joom/shiro-jakarta/target/shiro-remote-user-jakarta-{version}.jar'
 with zipfile.ZipFile(shiro) as archive:
-    classes = [archive.read(name) for name in archive.namelist() if name.endswith('.class')]
-    assert not any(b'javax/servlet' in data for data in classes)
-    assert any(b'jakarta/servlet' in data for data in classes)
-copy(shiro, overlay / 'lib' / shiro.name)
-files = {str(p.relative_to(overlay)): hashlib.sha256(p.read_bytes()).hexdigest()
-         for p in sorted(overlay.rglob('*')) if p.is_file()}
-metadata = {'version': VERSION, 'source_revision': REVISION, 'upstream': 'ae9cb72ff',
-            'spark_runtime': 'external: supplied by the datasci Joom Spark image',
-            'files_sha256': files}
-(overlay / 'joom-build.json').write_text(json.dumps(metadata, indent=2) + '\n')
-copy(ROOT / 'joom/Dockerfile', DEST / 'Dockerfile')
-(DEST / '.gcloudignore').write_text('.gcloudignore\n')
-image = f'europe-west4-docker.pkg.dev/gcp-joomanalytics-platform/images/zeppelin:{VERSION}'
-step = {'name': 'gcr.io/cloud-builders/docker', 'args': [
-    'build', '--target', 'server', '--build-arg', 'SOURCE_REVISION=' + REVISION,
-    '--tag', image, '.']}
-config = {'steps': [step], 'images': [image], 'timeout': '2400s',
-          'options': {'machineType': 'E2_HIGHCPU_8'}}
-(DEST / 'cloudbuild.json').write_text(json.dumps(config, indent=2) + '\n')
-print(json.dumps({'context': str(DEST), 'version': VERSION, 'revision': REVISION,
-                  'files': len(files), 'bytes': sum(p.stat().st_size for p in overlay.rglob('*') if p.is_file())}))
+    classes = [archive.read(n) for n in archive.namelist() if n.endswith('.class')]
+    if any(b'javax/servlet' in c for c in classes) or not any(b'jakarta/servlet' in c for c in classes):
+        raise ValueError('Incompatible remote-user extension')
+shutil.copy2(shiro, dist / 'lib')
+revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
+metadata = {'version': version, 'source_revision': revision, 'upstream': 'ae9cb72ff',
+            'distribution': name, 'shiro_sha256': hashlib.sha256(shiro.read_bytes()).hexdigest()}
+(dist / 'joom-build.json').write_text(json.dumps(metadata, indent=2) + '\n')
+shutil.copy2(root / 'joom/Dockerfile', context)
+print(f'{name} at {revision} ready in {context}')

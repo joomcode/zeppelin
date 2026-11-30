@@ -14,8 +14,15 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${JAVA_HOME:?Set JAVA_HOME to a JDK 11 installation}"
 export MAVEN_OPTS="${MAVEN_OPTS:--Xmx3g}"
+# The upstream assembly includes complete directories (including notebooks).
+# Build from a fresh checkout to avoid mixing stale modules or local data into it.
+if [[ -n "$(git status --porcelain --untracked-files=all)" ||
+      -n "$(git ls-files --others -- interpreter plugins notebook conf bin scripts k8s licenses)" ]]; then
+  echo "Build the release in a fresh, clean checkout." >&2
+  exit 1
+fi
 mkdir -p joom/cache
-modules=zeppelin-server,markdown,shell,bigquery,spark/scala-2.12,zeppelin-plugins/launcher/k8s-standard,zeppelin-plugins/notebookrepo/gcs,zeppelin-plugins/notebookrepo/s3
+modules=zeppelin-server,markdown,shell,jdbc,livy,bigquery,spark/scala-2.12,zeppelin-plugins/launcher/k8s-standard,zeppelin-plugins/notebookrepo/gcs,zeppelin-plugins/notebookrepo/s3
 # Runtime Spark/PySpark comes from datasci's Spark image, not an Apache archive.
 common=(-B -ntp -pl "$modules" -am -Dmaven.gitcommitid.nativegit=true -Ddownload.plugin.skip=true -DskipBundledPySpark=true -Dcheckstyle.skip=true -Pspark-3.5 -Pspark-scala-2.12)
 ./mvnw "${common[@]}" install -DskipTests
@@ -33,6 +40,9 @@ python3 joom/check_changed_style.py
   ./node/node ./node/node_modules/npm/bin/npm-cli.js run build
 )
 ./mvnw -B -ntp -pl zeppelin-web-angular war:war
+version=$(python3 -c 'import xml.etree.ElementTree as E; print(E.parse("pom.xml").findtext("{*}version"))')
+./mvnw -B -ntp org.apache.maven.plugins:maven-install-plugin:3.1.2:install-file \
+  -Dfile="zeppelin-web-angular/target/zeppelin-web-angular-${version}.war" \
+  -DpomFile=zeppelin-web-angular/pom.xml
+./mvnw -B -ntp -pl zeppelin-distribution -Pbuild-distr package
 python3 joom/prepare_context.py
-# Submit explicitly after reviewing joom/build-context/overlay/joom-build.json and Dockerfile:
-# gcloud builds submit joom/build-context --project=gcp-joomanalytics-platform --config=joom/build-context/cloudbuild.json

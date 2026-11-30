@@ -9,22 +9,20 @@
 # CONDITIONS OF ANY KIND, either express or implied. See the License for the
 # specific language governing permissions and limitations under the License.
 
-ARG SERVER_BASE=apache/zeppelin@sha256:ebb76b9b98f1b5457cd10c118fc6624269918a3602711a08d9f237673c0c0abb
-
-FROM ${SERVER_BASE} AS server
-USER 0
+FROM eclipse-temurin:11.0.33_10-jre-jammy@sha256:22a7a164657075683c69d83e55183586b1f0e72106cb11bbb96c77e32d4c92f4 AS server
 ARG SOURCE_REVISION
-LABEL org.opencontainers.image.source="https://github.com/joomcode/zeppelin"       org.opencontainers.image.revision="${SOURCE_REVISION}"       org.opencontainers.image.version="0.12.1-joom-1"
-# Replace complete affected artifact sets so an old JAR cannot win class loading.
-RUN rm -f /opt/zeppelin/lib/zeppelin-*.jar     /opt/zeppelin/interpreter/zeppelin-interpreter-shaded-*.jar     /opt/zeppelin/zeppelin-web-angular-*.war &&     rm -rf /opt/zeppelin/interpreter/spark /opt/zeppelin/interpreter/bigquery     /opt/zeppelin/plugins/Launcher/K8sStandardInterpreterLauncher     /opt/zeppelin/plugins/NotebookRepo/GCSNotebookRepo     /opt/zeppelin/plugins/NotebookRepo/S3NotebookRepo
-COPY overlay/ /opt/zeppelin/
-# Spark and its Python bridge are supplied together by the datasci runtime image.
-RUN rm -rf /opt/zeppelin/interpreter/spark/pyspark
-RUN ln -s /opt/zeppelin /zeppelin && \
-    mkdir -p /opt/zeppelin/logs /opt/zeppelin/run /opt/zeppelin/webapps && \
-    chgrp 0 /opt/zeppelin /opt/zeppelin/logs /opt/zeppelin/run /opt/zeppelin/webapps && \
-    chmod 775 /opt/zeppelin /opt/zeppelin/logs /opt/zeppelin/run /opt/zeppelin/webapps && \
-    chmod 755 /opt/zeppelin/bin/interpreter.sh
+LABEL org.opencontainers.image.source="https://github.com/joomcode/zeppelin" \
+      org.opencontainers.image.revision="${SOURCE_REVISION}" \
+      org.opencontainers.image.version="0.12.1-joom-1" \
+      com.joom.retention.maxDays="-1" com.joom.retention.maxCount="0"
+RUN apt-get update && apt-get install -y --no-install-recommends hostname procps tini \
+    && rm -rf /var/lib/apt/lists/*
 ENV Z_HOME=/zeppelin ZEPPELIN_HOME=/zeppelin HOME=/zeppelin
+COPY distribution/ /opt/zeppelin/
+RUN ln -s /opt/zeppelin /zeppelin && \
+    mkdir -p /zeppelin/logs /zeppelin/run /zeppelin/webapps && \
+    chmod g+w /opt/zeppelin /zeppelin/logs /zeppelin/run /zeppelin/webapps
 USER 1000:0
 WORKDIR /zeppelin
+ENTRYPOINT ["/usr/bin/tini", "--"]
+CMD ["bin/zeppelin.sh"]
