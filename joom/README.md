@@ -12,8 +12,8 @@ references in the Git message and its own regression coverage.
 
 Product images are built explicitly from this branch. As with `joom-0.9` and its
 `dev/build_joom_release.sh`, compiling/publishing the product is a separate step
-from deploying it. For 0.12, `joom/build.sh` prepares and tests the product artifacts;
-the Docker command below publishes the server and its Zeppelin artifacts.
+from deploying it. For 0.12, `joom/build.sh` prepares and tests the product artifacts.
+Pass `--publish N` to also publish server image release `0.12.1-joom-N` to GAR.
 Datasci CI combines those artifacts directly with our Spark/analytics image,
 as in the 0.9 build, and deploys the matched test runtime.
 
@@ -27,11 +27,13 @@ The Docker context adds the Jakarta-compatible remote-user extension and
 ```sh
 export JAVA_HOME=/path/to/jdk-11
 bash joom/build.sh
-revision=$(git rev-parse HEAD)
-image=europe-west4-docker.pkg.dev/gcp-joomanalytics-platform/images/zeppelin:0.12.1-joom-1-${revision}
-docker buildx build --platform linux/amd64 --target server \
-  --build-arg SOURCE_REVISION="$revision" --tag "$image" --push joom/build-context
 ```
+
+For a release, run `bash joom/build.sh --publish 2` in a fresh checkout with
+Docker Buildx and authenticated Docker/GCloud access to the images repository.
+Choose an unused release number. The script builds for linux/amd64, creates
+the numbered tag once and prints the digest for deployment. This number
+identifies the container build. The version in Zeppelin's API comes from Maven.
 
 The server base is Eclipse Temurin Java 11 pinned by tag and digest. Its
 retention labels disable the JFrog cleaner’s age and count limits when used

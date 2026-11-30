@@ -12,6 +12,14 @@
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
+release_number=
+if [[ $# -gt 0 ]]; then
+  if [[ $# -ne 2 || $1 != --publish || ! ${2:-} =~ ^[1-9][0-9]*$ ]]; then
+    echo "Usage: bash joom/build.sh [--publish IMAGE_RELEASE_NUMBER]" >&2
+    exit 2
+  fi
+  release_number=$2
+fi
 : "${JAVA_HOME:?Set JAVA_HOME to a JDK 11 installation}"
 export MAVEN_OPTS="${MAVEN_OPTS:--Xmx3g}"
 # The upstream assembly includes complete directories (including notebooks).
@@ -46,3 +54,22 @@ version=$(python3 -c 'import xml.etree.ElementTree as E; print(E.parse("pom.xml"
   -DpomFile=zeppelin-web-angular/pom.xml
 ./mvnw -B -ntp -pl zeppelin-distribution -Pbuild-distr package
 python3 joom/prepare_context.py
+
+if [[ -n "$release_number" ]]; then
+  project=gcp-joomanalytics-platform
+  location=europe-west4
+  repository=images
+  package=zeppelin
+  image="$location-docker.pkg.dev/$project/$repository/$package"
+  tag="${version%-joom-*}-joom-$release_number"
+  revision=$(git rev-parse HEAD)
+  metadata=joom/cache/server-image.json
+  docker buildx build --platform linux/amd64 --target server \
+    --build-arg SOURCE_REVISION="$revision" --build-arg IMAGE_VERSION="$tag" \
+    --metadata-file "$metadata" --tag "$image:$tag-$revision" --push joom/build-context
+  digest=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "$metadata")
+  # Create-only, so concurrent publishers cannot move an existing release tag.
+  gcloud artifacts tags create "$tag" --project="$project" --location="$location" \
+    --repository="$repository" --package="$package" --version="$digest"
+  printf 'Published %s:%s\nDeploy %s@%s\n' "$image" "$tag" "$image" "$digest"
+fi

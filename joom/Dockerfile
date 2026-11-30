@@ -20,9 +20,10 @@ RUN useradd --uid 1000 --gid 0 --no-create-home --home-dir /zeppelin --shell /us
     chmod g+w /opt/zeppelin /zeppelin/logs /zeppelin/run /zeppelin/webapps && \
     chown -R zeppelin:root /zeppelin/conf /zeppelin/notebook
 ARG SOURCE_REVISION
+ARG IMAGE_VERSION=0.12.1-joom-1
 LABEL org.opencontainers.image.source="https://github.com/joomcode/zeppelin" \
       org.opencontainers.image.revision="${SOURCE_REVISION}" \
-      org.opencontainers.image.version="0.12.1-joom-1" \
+      org.opencontainers.image.version="${IMAGE_VERSION}" \
       com.joom.retention.maxDays="-1" com.joom.retention.maxCount="0"
 USER 1000:0
 WORKDIR /zeppelin
