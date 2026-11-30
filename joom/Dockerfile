@@ -10,18 +10,20 @@
 # specific language governing permissions and limitations under the License.
 
 FROM eclipse-temurin:11.0.33_10-jre-jammy@sha256:22a7a164657075683c69d83e55183586b1f0e72106cb11bbb96c77e32d4c92f4 AS server
+RUN apt-get update && apt-get install -y --no-install-recommends hostname procps tini \
+    && rm -rf /var/lib/apt/lists/*
+ENV Z_HOME=/zeppelin ZEPPELIN_HOME=/zeppelin HOME=/zeppelin
+COPY distribution/ /opt/zeppelin/
+RUN useradd --uid 1000 --gid 0 --no-create-home --home-dir /zeppelin --shell /usr/sbin/nologin zeppelin && \
+    ln -s /opt/zeppelin /zeppelin && \
+    mkdir -p /zeppelin/logs /zeppelin/run /zeppelin/webapps && \
+    chmod g+w /opt/zeppelin /zeppelin/logs /zeppelin/run /zeppelin/webapps && \
+    chown -R zeppelin:root /zeppelin/conf /zeppelin/notebook
 ARG SOURCE_REVISION
 LABEL org.opencontainers.image.source="https://github.com/joomcode/zeppelin" \
       org.opencontainers.image.revision="${SOURCE_REVISION}" \
       org.opencontainers.image.version="0.12.1-joom-1" \
       com.joom.retention.maxDays="-1" com.joom.retention.maxCount="0"
-RUN apt-get update && apt-get install -y --no-install-recommends hostname procps tini \
-    && rm -rf /var/lib/apt/lists/*
-ENV Z_HOME=/zeppelin ZEPPELIN_HOME=/zeppelin HOME=/zeppelin
-COPY distribution/ /opt/zeppelin/
-RUN ln -s /opt/zeppelin /zeppelin && \
-    mkdir -p /zeppelin/logs /zeppelin/run /zeppelin/webapps && \
-    chmod g+w /opt/zeppelin /zeppelin/logs /zeppelin/run /zeppelin/webapps
 USER 1000:0
 WORKDIR /zeppelin
 ENTRYPOINT ["/usr/bin/tini", "--"]
