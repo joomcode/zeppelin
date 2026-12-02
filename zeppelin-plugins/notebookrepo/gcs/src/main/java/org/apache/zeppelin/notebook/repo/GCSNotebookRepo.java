@@ -163,12 +163,11 @@ public class GCSNotebookRepo extends AbstractNotebookRepo {
       for (Blob b : blobsUnderDir) {
         Matcher matcher = notePathPattern.matcher(b.getName());
         if (matcher.matches()) {
-          // Callers only use the id field, so do not fetch each note
-          // This matches the implementation in FileSystemNoteRepo#list
+          // Reconstruct the logical Zeppelin path from the relative object name.
           String noteFileName = matcher.group(1);
           try {
             String noteId = getNoteId(noteFileName);
-            String notePath = getNotePath("", noteFileName);
+            String notePath = getNotePath("", "/" + noteFileName);
             infos.put(noteId, new NoteInfo(noteId, notePath));
           } catch (IOException e) {
             LOGGER.warn(e.getMessage());
@@ -216,45 +215,87 @@ public class GCSNotebookRepo extends AbstractNotebookRepo {
     Preconditions.checkArgument(StringUtils.isNotEmpty(noteId));
     BlobId sourceBlobId = makeBlobId(noteId, notePath);
     BlobId destinationBlobId = makeBlobId(noteId, newNotePath);
-    try {
-      storage.get(sourceBlobId).copyTo(destinationBlobId);
-    } catch (Exception se) {
-      throw new IOException("Could not copy from " + sourceBlobId.toString() + " to " + destinationBlobId.toString() + ": " + se.getMessage(), se);
+    if (!sourceBlobId.equals(destinationBlobId)) {
+      try {
+        Blob source = storage.get(sourceBlobId);
+        if (source == null) {
+          throw new IOException("Notebook does not exist: " + sourceBlobId);
+        }
+        moveObject(source, destinationBlobId);
+      } catch (StorageException e) {
+        throw new IOException("Could not move " + sourceBlobId + " to " + destinationBlobId, e);
+      }
     }
-    remove(noteId, notePath, subject);
+  }
+
+  private void moveObject(Blob source, BlobId destination) throws IOException {
+    try {
+      storage.copy(Storage.CopyRequest.newBuilder()
+          .setSource(source.getBlobId())
+          .setTarget(destination, Storage.BlobTargetOption.doesNotExist())
+          .build()).getResult();
+    } catch (StorageException e) {
+      // A retry can find the verified copy from an earlier attempt to delete the source.
+      if (e.getCode() != 412) {
+        throw e;
+      }
+      Blob existing = storage.get(destination);
+      if (existing == null || source.getMd5() == null || !source.getMd5().equals(existing.getMd5())
+          || !source.getSize().equals(existing.getSize())) {
+        throw e;
+      }
+    }
+    deleteCurrentObject(source);
+  }
+
+  private void deleteCurrentObject(Blob source) throws IOException {
+    // Delete the live name only if it still refers to our snapshot. A generation-qualified
+    // delete would permanently erase that revision even when bucket versioning is enabled.
+    BlobId live = BlobId.of(bucketName, source.getName());
+    if (!storage.delete(live, Storage.BlobSourceOption.generationMatch(source.getGeneration()))) {
+      throw new IOException("Object no longer exists: " + live);
+    }
+  }
+
+  private String folderPrefix(String folderPath) throws IOException {
+    if (!folderPath.startsWith("/") || StringUtils.strip(folderPath, "/").isEmpty()) {
+      throw new IOException("Expected an absolute notebook folder below the root: " + folderPath);
+    }
+    String relative = StringUtils.stripEnd(folderPath.substring(1), "/");
+    return basePath.map(path -> path + "/").orElse("") + relative + "/";
+  }
+
+  private List<Blob> folderNotes(String prefix) throws IOException {
+    List<Blob> notes = new ArrayList<>();
+    for (Blob blob : storage.list(bucketName, BlobListOption.prefix(prefix)).iterateAll()) {
+      if (blob.getName().endsWith(".zpln")) {
+        notes.add(blob);
+      }
+    }
+    if (notes.isEmpty()) {
+      throw new IOException("Empty notebook folder or folder does not exist: " + prefix);
+    }
+    return notes;
   }
 
   @Override
-  public void move(String folderPath, String newFolderPath, AuthenticationInfo subject) throws IOException{
-    if(!folderPath.endsWith("/")) {
-      folderPath = folderPath + "/";
+  public void move(String folderPath, String newFolderPath, AuthenticationInfo subject)
+      throws IOException {
+    String source = folderPrefix(folderPath);
+    String target = folderPrefix(newFolderPath);
+    if (source.equals(target)) {
+      return;
     }
-    if(!newFolderPath.endsWith("/")) {
-      newFolderPath = newFolderPath + "/";
+    if (target.startsWith(source)) {
+      throw new IOException("Cannot move a folder inside itself: " + folderPath);
     }
-
-    if(basePath.isPresent()) {
-      folderPath = basePath.get() + folderPath;
-      newFolderPath = basePath.get() + newFolderPath;
-    }
-    String oldPath = folderPath;
-    String newPath = newFolderPath;
     try {
-      ArrayList<BlobId> toBeDeleted = new ArrayList();
-      storage.list(bucketName, Storage.BlobListOption.prefix(oldPath)).getValues()
-              .forEach((note -> {
-                toBeDeleted.add(note.getBlobId());
-              }));
-      if(toBeDeleted.isEmpty()) {
-        throw new IOException("Empty folder or folder does not exist: " + oldPath);
+      for (Blob blob : folderNotes(source)) {
+        String destination = target + blob.getName().substring(source.length());
+        moveObject(blob, BlobId.of(bucketName, destination));
       }
-      for(BlobId note: toBeDeleted) {
-        String newLocation = ("/" + note.getName()).replaceFirst(oldPath, newPath).substring(1);
-        storage.get(note).copyTo(bucketName, newLocation);
-        storage.delete(note);
-      };
-    } catch (Exception se) {
-      throw new IOException("Could not copy from " + oldPath + " to " + newPath + ": " + se.getMessage(), se);
+    } catch (StorageException e) {
+      throw new IOException("Could not move folder " + folderPath + " to " + newFolderPath, e);
     }
   }
 
@@ -274,28 +315,13 @@ public class GCSNotebookRepo extends AbstractNotebookRepo {
 
   @Override
   public void remove(String folderPath, AuthenticationInfo subject) throws IOException {
-    if(!folderPath.endsWith("/")) {
-      folderPath = folderPath + "/";
-    }
-    if(basePath.isPresent()) {
-      folderPath = basePath.get() + folderPath;
-    }
-    String oldPath = folderPath;
+    String prefix = folderPrefix(folderPath);
     try {
-      ArrayList<BlobId> toBeDeleted = new ArrayList();
-      storage.list(bucketName, Storage.BlobListOption.prefix(oldPath)).getValues()
-              .forEach((note -> {
-                toBeDeleted.add(note.getBlobId());
-              }));
-      if(toBeDeleted.isEmpty()) {
-        throw new IOException("Empty folder or folder does not exist: " + oldPath);
+      for (Blob blob : folderNotes(prefix)) {
+        deleteCurrentObject(blob);
       }
-      // Note(Bagus): We an actually do this with storage.delete(toBeDeleted) but FakeStorageRPC used for tests still does not support it
-      for(BlobId note: toBeDeleted) {
-        storage.delete(note);
-      }
-    } catch (Exception se) {
-      throw new IOException("Could not delete from " + oldPath + ": " + se.getMessage(), se);
+    } catch (StorageException e) {
+      throw new IOException("Could not remove folder " + folderPath, e);
     }
   }
 

@@ -127,7 +127,8 @@ class GCSNotebookRepoTest {
     for (NoteInfo info : infos.values()) {
       noteIds.add(info.getId());
     }
-    // Only valid paths are gs://bucketname/path/<noteid>/note.json
+    assertThat(infos.get("12").getPath()).isEqualTo("/validid/my");
+    assertThat(notebookRepo.get("12", infos.get("12").getPath(), AUTH_INFO)).isNotNull();
     assertThat(noteIds).containsExactlyElementsIn(Arrays.asList("12", "123"));
   }
 
@@ -271,16 +272,18 @@ class GCSNotebookRepoTest {
     zConf.setProperty(ConfVars.ZEPPELIN_NOTEBOOK_GCS_STORAGE_DIR.getVarName(), uriPath);
     this.notebookRepo = new GCSNotebookRepo(zConf, noteParser, storage);
     Note firstNote = makeRunningNote(zConf, noteParser);
-    firstNote.setPath("/folder/test_note");
+    firstNote.setPath("/folder (100%)+/test_note");
     create(firstNote, bucketName, basePath);
     Note secondNote = makeRunningNote(zConf, noteParser);
-    secondNote.setPath("/folder/sub_folder/test_note_second");
+    secondNote.setPath("/folder (100%)+/sub_folder/test_note_second");
     create(secondNote, bucketName, basePath);
-    notebookRepo.move("/folder", "/folder_new", AUTH_INFO);
+    notebookRepo.move("/folder (100%)+", "/folder_$1", AUTH_INFO);
     assertThat(storage.get(makeBlobId(firstNote.getId(), firstNote.getPath(), bucketName, basePath))).isNull();
-    assertThat(storage.get(makeBlobId(firstNote.getId(), "/folder_new/test_note", bucketName, basePath))).isNotNull();
+    assertThat(storage.get(makeBlobId(firstNote.getId(),
+        "/folder_$1/test_note", bucketName, basePath))).isNotNull();
     assertThat(storage.get(makeBlobId(secondNote.getId(), secondNote.getPath(), bucketName, basePath))).isNull();
-    assertThat(storage.get(makeBlobId(secondNote.getId(), "/folder_new/sub_folder/test_note_second", bucketName, basePath))).isNotNull();
+    assertThat(storage.get(makeBlobId(secondNote.getId(),
+        "/folder_$1/sub_folder/test_note_second", bucketName, basePath))).isNotNull();
   }
 
   private String makeName(String relativePath, Optional<String> basePath) {
@@ -306,7 +309,9 @@ class GCSNotebookRepoTest {
   }
 
   private void create(Note note, String bucketName, Optional<String> basePath) throws IOException {
-    BlobInfo info = BlobInfo.newBuilder(makeBlobId(note.getId(), note.getPath(), bucketName, basePath))
+    // The in-memory GCS implementation only returns generations supplied by the test.
+    BlobId key = makeBlobId(note.getId(), note.getPath(), bucketName, basePath);
+    BlobInfo info = BlobInfo.newBuilder(BlobId.of(bucketName, key.getName(), 1L))
         .setContentType("application/json")
         .build();
     storage.create(info, note.toJson().getBytes(StandardCharsets.UTF_8));
