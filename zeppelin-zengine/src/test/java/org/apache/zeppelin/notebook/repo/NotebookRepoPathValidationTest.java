@@ -95,13 +95,17 @@ class NotebookRepoPathValidationTest {
     assertThrows(IOException.class, () -> NotebookPathValidator.decodeRepeatedly(payload));
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"/Sales/17%", "/17% off/Report", "/50%/Q4", "/%growth"})
+  void literalPercentInNotebookName(String path) throws IOException {
+    assertEquals(path, NotebookPathValidator.decodeRepeatedly(path));
+    NotebookPathValidator.rejectTraversalSegments(path);
+  }
+
   @Test
-  void decodeRepeatedly_wraps_malformed_percent_encoding_as_io_exception() {
-    // Trailing "%" without two hex digits makes URLDecoder.decode raise
-    // IllegalArgumentException; the validator must convert it to IOException
-    // so callers get a single, declared failure mode.
-    assertThrows(IOException.class, () -> NotebookPathValidator.decodeRepeatedly("/foo%"));
-    assertThrows(IOException.class, () -> NotebookPathValidator.decodeRepeatedly("/foo%ZZ"));
+  void decodeEscapesAlongsideLiteralPercent() throws IOException {
+    assertEquals("/Q4 sales/17%", NotebookPathValidator.decodeRepeatedly("/Q4%20sales/17%"));
+    assertEquals("/17%", NotebookPathValidator.decodeRepeatedly("/17%25"));
   }
 
   @Test

@@ -30,6 +30,7 @@ import java.util.regex.Pattern;
  */
 public final class NotebookPathValidator {
 
+  private static final Pattern LITERAL_PERCENT = Pattern.compile("%(?![0-9a-fA-F]{2})");
   private static final Pattern PATH_SEGMENT_SPLIT = Pattern.compile("/+");
   private static final String PARENT_SEGMENT = "..";
   private static final String CURRENT_SEGMENT = ".";
@@ -71,12 +72,11 @@ public final class NotebookPathValidator {
   public static String decodeRepeatedly(String encoded) throws IOException {
     String previous = encoded;
     for (int pass = 0; pass <= MAX_DECODE_LAYERS; pass++) {
-      String decoded;
-      try {
-        decoded = URLDecoder.decode(previous, StandardCharsets.UTF_8);
-      } catch (IllegalArgumentException e) {
-        throw new IOException("Malformed URL-encoded path: " + encoded, e);
-      }
+      // Notebook names are text. Protect literal percent signs on each pass while
+      // still decoding every complete escape before checking path segments.
+      String escaped = previous.indexOf('%') < 0
+          ? previous : LITERAL_PERCENT.matcher(previous).replaceAll("%25");
+      String decoded = URLDecoder.decode(escaped, StandardCharsets.UTF_8);
       if (decoded.equals(previous)) {
         return decoded;
       }

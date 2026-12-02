@@ -610,6 +610,7 @@ class NotebookServiceTest {
   void testNormalizeNotePath() throws IOException {
     assertEquals("/Untitled Note", notebookService.normalizeNotePath(" "));
     assertEquals("/Untitled Note", notebookService.normalizeNotePath(null));
+    assertEquals("/Sales/17%", notebookService.normalizeNotePath("/Sales/17%"));
     assertEquals("/my_note", notebookService.normalizeNotePath("my_note"));
     assertEquals("/my  note", notebookService.normalizeNotePath("my\r\nnote"));
 
