@@ -25,6 +25,7 @@ import { GraphConfig, VisualizationLineChart } from '@zeppelin/sdk';
 
 import { G2VisualizationComponentBase, Visualization, VISUALIZATION } from '@zeppelin/visualization';
 
+import { seriesColors } from '../g2.config';
 import { VisualizationPivotSettingComponent } from '../common/pivot-setting/pivot-setting.component';
 import { calcTickCount } from '../common/util/calc-tick-count';
 import { setChartXAxis } from '../common/util/set-x-axis';
@@ -42,7 +43,32 @@ export class LineChartVisualizationComponent extends G2VisualizationComponentBas
   xAxisSettingComponent!: VisualizationXAxisSettingComponent;
   @ViewChild(VisualizationPivotSettingComponent, { static: false })
   pivotSettingComponent!: VisualizationPivotSettingComponent;
+  series: string[] = [];
+  colors: string[] = [];
+  hiddenSeries = new Set<string>();
+  private wasIsolatedBeforeClick = false;
   forceY = false;
+
+  toggleSeries(name: string, event: MouseEvent) {
+    if (event.detail > 1) {
+      return;
+    }
+    this.wasIsolatedBeforeClick = !this.hiddenSeries.has(name) && this.hiddenSeries.size === this.series.length - 1;
+    if (!this.hiddenSeries.delete(name)) {
+      this.hiddenSeries.add(name);
+      if (this.hiddenSeries.size === this.series.length) {
+        this.hiddenSeries.clear();
+      }
+    }
+    this.chart?.repaint();
+  }
+
+  isolateSeries(name: string) {
+    const others = this.series.filter(series => series !== name);
+    this.hiddenSeries = this.wasIsolatedBeforeClick ? new Set() : new Set(others);
+    this.chart?.repaint();
+  }
+
   lineWithFocus = false;
   isDateFormat = false;
   dateFormat = '';
@@ -101,7 +127,14 @@ export class LineChartVisualizationComponent extends G2VisualizationComponentBas
     }
     const setting = config.setting.lineChart;
     this.setScale(chart);
-    chart.line().position(`${key}*__value__`).color('__key__');
+    const rows: Array<{ __key__: string }> = this.visualization.transformed.rows;
+    this.series = Array.from(new Set(rows.map(row => row.__key__)));
+    this.hiddenSeries = new Set(this.series.filter(name => this.hiddenSeries.has(name)));
+    this.colors = seriesColors(this.series.length);
+    chart.legend(false);
+    chart.scale('__key__', { type: 'cat', values: this.series });
+    chart.filter('__key__', name => !this.hiddenSeries.has(String(name)));
+    chart.line().position(`${key}*__value__`).color('__key__', this.colors);
     setChartXAxis(this.visualization, 'lineChart', chart, key);
 
     if (setting.isDateFormat) {

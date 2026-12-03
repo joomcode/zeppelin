@@ -71,7 +71,7 @@ export class AreaChartVisualizationComponent extends G2VisualizationComponentBas
     if (!config.setting.stackedAreaChart) {
       throw new Error('config.setting.stackedAreaChart is not defined');
     }
-    this.style = config.setting.stackedAreaChart.style;
+    this.style = config.setting.stackedAreaChart.style || 'stack';
     this.pivotSettingComponent.init();
     this.xAxisSettingComponent.init();
     this.cdr.markForCheck();
@@ -101,7 +101,20 @@ export class AreaChartVisualizationComponent extends G2VisualizationComponentBas
       chart.area().position(`${key}*__value__`).adjust(['stack', 'symmetric']).color('__key__');
     } else {
       // area:percent
-      chart.areaStack().position(`${key}*__percent__`).color('__key__');
+      chart.scale('__percent__', {
+        min: 0,
+        max: 1,
+        nice: false,
+        formatter: (n: number) => `${Math.round(Number(n) * 100)}%`
+      });
+      chart
+        .areaStack()
+        .position(`${key}*__percent__`)
+        .color('__key__')
+        .tooltip('__key__*__value__*__percent__', (name: string, value: number, share: number) => ({
+          name,
+          value: `${value} (${Math.round(share * 100)}%)`
+        }));
     }
 
     setChartXAxis(this.visualization, 'stackedAreaChart', chart, key);

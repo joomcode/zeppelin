@@ -93,6 +93,9 @@ export abstract class G2VisualizationComponentBase implements OnDestroy {
         throw new Error(`Can't find the container, Please make sure on correct assignment.`);
       }
     }
+    // G2 3's HTML tooltip merges the crosshair style into a boolean and throws
+    // while drawing the chart. The canvas tooltip supports the same point data.
+    this.chart.tooltip({ useHtml: false });
     return this.chart;
   }
 
