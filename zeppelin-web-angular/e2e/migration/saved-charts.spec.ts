@@ -93,14 +93,27 @@ test('saved charts show numeric sums, isolated series and the linked paragraph s
     await expect(linked.getByTestId('paragraph-result')).toContainText('Linked paragraph saved');
     await expect(page).toHaveURL(url + paragraphs[0].id);
 
-    await page.goto(url + paragraphs[1].id + '?asIframe');
-    await expect(series).toHaveText(['North', 'South']);
-    await expect(page.locator('zeppelin-notebook-paragraph')).toHaveCount(0);
-    await series.first().dblclick();
-    await expect(series.first()).toHaveAttribute('aria-pressed', 'true');
-    await expect(series.last()).toHaveAttribute('aria-pressed', 'false');
-    await series.first().dblclick();
-    await expect(series.last()).toHaveAttribute('aria-pressed', 'true');
+    await page.goto(base + '#/notebook/' + noteId);
+    const chart = page.getByTestId(paragraphs[1].id);
+    await chart.hover();
+    await chart.locator('[nztooltiptitle="More"]').click();
+    const [popup] = await Promise.all([
+      page.waitForEvent('popup'),
+      page.getByText('Link this paragraph', { exact: true }).click()
+    ]);
+    const sharedSeries = popup.locator('.series-legend button');
+    await expect(sharedSeries).toHaveText(['North', 'South']);
+    const sharedUrl = new URL(popup.url());
+    const [path, query] = sharedUrl.hash.split('?');
+    expect(path).toBe('#/notebook/' + noteId + '/paragraph/' + paragraphs[1].id);
+    expect(new URLSearchParams(query).has('asIframe')).toBe(true);
+    await expect(popup.locator('zeppelin-notebook-paragraph')).toHaveCount(0);
+    await sharedSeries.first().dblclick();
+    await expect(sharedSeries.first()).toHaveAttribute('aria-pressed', 'true');
+    await expect(sharedSeries.last()).toHaveAttribute('aria-pressed', 'false');
+    await sharedSeries.first().dblclick();
+    await expect(sharedSeries.last()).toHaveAttribute('aria-pressed', 'true');
+    await popup.close();
 
     await page.goto(url + paragraphs[2].id);
     await expect(series).toHaveText([

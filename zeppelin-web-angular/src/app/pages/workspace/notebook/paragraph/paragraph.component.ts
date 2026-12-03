@@ -531,7 +531,7 @@ export class NotebookParagraphComponent
 
   openSingleParagraph(paragraphId: string): void {
     const noteId = this.note.id;
-    const redirectToUrl = `${location.protocol}//${location.host}${location.pathname}#/notebook/${noteId}/paragraph/${paragraphId}`;
+    const redirectToUrl = `${location.protocol}//${location.host}${location.pathname}#/notebook/${noteId}/paragraph/${paragraphId}?asIframe`;
     window.open(redirectToUrl);
   }
 
