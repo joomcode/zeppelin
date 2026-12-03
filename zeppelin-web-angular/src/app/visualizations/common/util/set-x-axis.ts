@@ -23,27 +23,13 @@ export function setChartXAxis(
 ) {
   const config = visualization.getConfig();
   const setting = config.setting[mode];
-  chart.axis(key, {
-    label: {
-      textStyle: {
-        rotate: 0
-      }
-    }
-  });
   if (!setting) {
     throw new Error(`No setting for ${mode}`);
   }
-  switch (setting.xLabelStatus) {
-    case 'hide':
-      chart.axis(key, false);
-      break;
-    case 'rotate':
-      chart.axis(key, {
-        label: {
-          textStyle: {
-            rotate: Number.parseInt(get(setting, 'rotate.degree', '-45'), 10)
-          }
-        }
-      });
+  if (setting.xLabelStatus === 'hide') {
+    chart.axis(key, false);
+    return;
   }
+  const degrees = setting.xLabelStatus === 'rotate' ? Number.parseInt(get(setting, 'rotate.degree', '-45'), 10) : 0;
+  chart.axis(key, { label: { autoRotate: false, textStyle: { rotate: (degrees * Math.PI) / 180 } } });
 }

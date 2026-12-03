@@ -16,6 +16,7 @@ import * as G2 from '@antv/g2';
 import { escape } from 'lodash';
 
 import { GraphConfig } from '@zeppelin/sdk';
+import { formatChartValue } from './format-chart-value';
 import { Visualization } from './visualization';
 
 @Component({ template: '' })
@@ -81,7 +82,7 @@ export abstract class G2VisualizationComponentBase implements OnDestroy {
           container: this.container.nativeElement,
           height: config.height || 400,
           padding: {
-            top: 80,
+            top: config.mode === 'lineChart' || config.mode === 'stackedAreaChart' ? 16 : 80,
             left: 50,
             right: 50,
             bottom: 50
@@ -95,6 +96,7 @@ export abstract class G2VisualizationComponentBase implements OnDestroy {
         throw new Error(`Can't find the container, Please make sure on correct assignment.`);
       }
     }
+    this.chart.axis('__value__', { label: { formatter: formatChartValue } });
     this.chart.tooltip({
       useHtml: true,
       // @ts-expect-error G2 3 accepts false at runtime but omits it from its declarations.
@@ -102,7 +104,9 @@ export abstract class G2VisualizationComponentBase implements OnDestroy {
       htmlContent: (title, items) => {
         const heading = config.mode === 'pieChart' ? '' : `<strong>${escape(String(title))}</strong>`;
         const rows = items
-          .map(item => `<div><span>${escape(String(item.name))}</span><b>${escape(String(item.value))}</b></div>`)
+          .map(
+            item => `<div><span>${escape(String(item.name))}</span><b>${escape(formatChartValue(item.value))}</b></div>`
+          )
           .join('');
         return `<div class="zeppelin-chart-tooltip" role="tooltip">${heading}${rows}</div>`;
       }

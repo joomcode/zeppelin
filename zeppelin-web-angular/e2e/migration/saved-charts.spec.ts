@@ -1,0 +1,117 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import * as fs from 'fs';
+import { expect, test } from '@playwright/test';
+
+const base = (process.env.ZEPPELIN_REGRESSION_URL || 'http://127.0.0.1:18081/').replace(/\/?$/, '/');
+const columns = ['Day', 'Source', 'Amount'].map((name, index) => ({ name, index, aggr: 'sum' }));
+const table =
+  'Day\tSource\tAmount\nMon\tNorth\tnull\nMon\tNorth\t5131\nMon\tSouth\t1234567\nTue\tNorth\t0\nTue\tSouth\t-9876.5';
+
+function savedParagraph(mode: string, values = [columns[2]]) {
+  const graph = {
+    mode,
+    keys: [columns[0]],
+    groups: [columns[1]],
+    values,
+    setting: { lineChart: {}, stackedAreaChart: { style: 'stack' } }
+  };
+  return {
+    id: 'paragraph_' + mode,
+    text: '%md\n' + mode,
+    status: 'FINISHED',
+    config: { colWidth: 12, editorHide: true, results: { 0: { graph } } },
+    settings: { params: {}, forms: {} },
+    results: { code: 'SUCCESS', msg: [{ type: 'TABLE', data: table }] }
+  };
+}
+
+test('saved charts show numeric sums, isolated series and the linked paragraph source', async ({ page }) => {
+  const uri = base + 'api/notebook/';
+  const name = 'Saved chart regression ' + Date.now();
+  if (process.env.ZEPPELIN_REGRESSION_CREDENTIALS) {
+    const { audit_owner } = JSON.parse(fs.readFileSync(process.env.ZEPPELIN_REGRESSION_CREDENTIALS, 'utf8'));
+    const login = await page.request.post(base + 'api/login', {
+      form: { userName: 'audit_owner', password: audit_owner.password }
+    });
+    expect(login.ok()).toBe(true);
+  }
+  const metrics = savedParagraph('lineChart', [columns[2], { ...columns[2], aggr: 'avg' }]);
+  metrics.id = 'paragraph_compare';
+  const created = await page.request.post(uri + 'import', {
+    params: { notePath: '/' + name },
+    data: {
+      name,
+      version: '0.12.1',
+      paragraphs: [savedParagraph('lineChart'), savedParagraph('stackedAreaChart'), metrics]
+    }
+  });
+  expect(created.ok()).toBe(true);
+  const noteId = (await created.json()).body;
+  try {
+    const response = await page.request.get(uri + noteId);
+    const { paragraphs } = (await response.json()).body;
+    const url = base + '#/notebook/' + noteId + '/paragraph/';
+    await page.goto(url + paragraphs[0].id);
+    const series = page.locator('.series-legend button');
+    await expect(series).toHaveText(['North', 'South']);
+    const canvas = page.locator('canvas').first();
+    const box = await canvas.boundingBox();
+    if (!box) {
+      throw new Error('Chart canvas is missing');
+    }
+    const tooltip = page.getByRole('tooltip').filter({ hasText: '5,131' });
+    // The first category occupies the left half of this two-category chart.
+    await canvas.hover({ position: { x: Math.round(box.width * 0.25), y: Math.round(box.height * 0.55) } });
+    await expect(tooltip).toContainText('1.23M');
+    await page.getByText('Show code', { exact: true }).click();
+    await expect(page.locator('details[open] pre')).toHaveText('%md\nlineChart');
+    await page.getByRole('link', { name: 'Open paragraph in notebook' }).click();
+    await expect(page).toHaveURL(base + '#/notebook/' + noteId + '?paragraph=' + paragraphs[0].id);
+    await expect(page.locator('zeppelin-notebook-paragraph .paragraph.focused')).toHaveCount(1);
+
+    await page.goto(url + paragraphs[1].id + '?asIframe');
+    await expect(series).toHaveText(['North', 'South']);
+    await expect(page.getByText('Show code', { exact: true })).toHaveCount(0);
+    await series.first().dblclick();
+    await expect(series.first()).toHaveAttribute('aria-pressed', 'true');
+    await expect(series.last()).toHaveAttribute('aria-pressed', 'false');
+    await series.first().dblclick();
+    await expect(series.last()).toHaveAttribute('aria-pressed', 'true');
+
+    await page.goto(url + paragraphs[2].id);
+    await expect(series).toHaveText([
+      'Amount(sum).North',
+      'Amount(avg).North',
+      'Amount(sum).South',
+      'Amount(avg).South'
+    ]);
+    await canvas.hover({ position: { x: Math.round(box.width * 0.25), y: Math.round(box.height * 0.55) } });
+    await expect(tooltip).toContainText('2,565.5');
+
+    const host = base + 'chart-test-embed.html';
+    await page.route(host, route =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: `<iframe title="Embedded chart" src="${url}${paragraphs[0].id}"></iframe>`
+      })
+    );
+    await page.goto(host);
+    const embedded = page.frameLocator('iframe');
+    await expect(embedded.locator('.series-legend button')).toHaveCount(2);
+    await expect(embedded.getByRole('link', { name: 'Open paragraph in notebook' })).toHaveCount(0);
+  } finally {
+    await page.goto('about:blank');
+    expect((await page.request.delete(uri + noteId)).ok()).toBe(true);
+  }
+});

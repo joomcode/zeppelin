@@ -23,8 +23,9 @@ import {
 import * as G2 from '@antv/g2';
 
 import { GraphConfig, VisualizationStackedAreaChart } from '@zeppelin/sdk';
-import { G2VisualizationComponentBase, Visualization, VISUALIZATION } from '@zeppelin/visualization';
+import { formatChartValue, G2VisualizationComponentBase, Visualization, VISUALIZATION } from '@zeppelin/visualization';
 
+import { SeriesLegendComponent } from '../common/series-legend/series-legend.component';
 import { VisualizationPivotSettingComponent } from '../common/pivot-setting/pivot-setting.component';
 import { calcTickCount } from '../common/util/calc-tick-count';
 import { setChartXAxis } from '../common/util/set-x-axis';
@@ -37,6 +38,7 @@ import { VisualizationXAxisSettingComponent } from '../common/x-axis-setting/x-a
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class AreaChartVisualizationComponent extends G2VisualizationComponentBase implements OnInit, AfterViewInit {
+  @ViewChild(SeriesLegendComponent) legend!: SeriesLegendComponent;
   @ViewChild('container', { static: false }) container!: ElementRef<HTMLDivElement>;
   @ViewChild(VisualizationXAxisSettingComponent, { static: false })
   xAxisSettingComponent!: VisualizationXAxisSettingComponent;
@@ -93,13 +95,22 @@ export class AreaChartVisualizationComponent extends G2VisualizationComponentBas
   renderBefore(_config: GraphConfig, chart: G2.Chart) {
     const key = this.getKey();
     this.setScale(chart);
+    const rows = this.visualization.transformed.rows;
+    const colors = this.legend.configure(chart, rows, () => {
+      if (this.style === 'expand') {
+        chart.changeData(this.expandedRows());
+      } else {
+        chart.repaint();
+      }
+    });
     if (this.style === 'stack') {
       // area:stack
-      chart.areaStack().position(`${key}*__value__`).color('__key__');
+      chart.areaStack().position(`${key}*__value__`).color('__key__', colors);
     } else if (this.style === 'stream') {
       // area:stream
-      chart.area().position(`${key}*__value__`).adjust(['stack', 'symmetric']).color('__key__');
+      chart.area().position(`${key}*__value__`).adjust(['stack', 'symmetric']).color('__key__', colors);
     } else {
+      chart.source(this.expandedRows());
       // area:percent
       chart.scale('__percent__', {
         min: 0,
@@ -110,13 +121,31 @@ export class AreaChartVisualizationComponent extends G2VisualizationComponentBas
       chart
         .areaStack()
         .position(`${key}*__percent__`)
-        .color('__key__')
+        .color('__key__', colors)
         .tooltip('__key__*__value__*__percent__', (name: string, value: number, share: number) => ({
           name,
-          value: `${value} (${Math.round(share * 100)}%)`
+          value: `${formatChartValue(value)} (${Math.round(share * 100)}%)`
         }));
     }
 
     setChartXAxis(this.visualization, 'stackedAreaChart', chart, key);
+  }
+
+  private expandedRows() {
+    const rows: Array<Record<string, string | number> & { __key__: string; __value__: number }> =
+      this.visualization.transformed.rows;
+    const keys = this.visualization.getConfig().keys;
+    const group = (row: (typeof rows)[number]) => JSON.stringify(keys.map(key => row[key.name]));
+    const totals = new Map<string, number>();
+    for (const row of rows) {
+      if (!this.legend.hiddenSeries.has(row.__key__)) {
+        const bucket = group(row);
+        totals.set(bucket, (totals.get(bucket) || 0) + row.__value__);
+      }
+    }
+    return rows.map(row => {
+      const total = totals.get(group(row));
+      return { ...row, __percent__: total ? row.__value__ / total : 0 };
+    });
   }
 }
