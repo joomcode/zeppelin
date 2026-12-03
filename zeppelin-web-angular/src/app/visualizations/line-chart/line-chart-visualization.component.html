@@ -40,4 +40,16 @@
     mode="lineChart"
   ></zeppelin-visualization-x-axis-setting>
 </div>
+<div class="series-legend" aria-label="Line chart series">
+  <button
+    type="button"
+    *ngFor="let name of series; let i = index"
+    [attr.aria-pressed]="!hiddenSeries.has(name)"
+    title="Click to toggle, double-click to isolate or restore"
+    (click)="toggleSeries(name, $event)"
+    (dblclick)="isolateSeries(name)"
+  >
+    <span [style.background-color]="colors[i % colors.length]"></span>{{ name }}
+  </button>
+</div>
 <div #container></div>

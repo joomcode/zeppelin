@@ -58,6 +58,10 @@ const COLOR_PLATE_24 = [
   '#FA7D92',
   '#D598D9'
 ];
+export function seriesColors(count: number): string[] {
+  return count <= 8 ? COLOR_PLATE_8 : count <= 16 ? COLOR_PLATE_16 : COLOR_PLATE_24;
+}
+
 const COLOR_PIE = ['#03588C', '#13C2C2', '#025959', '#FACC14', '#F04864', '#8543E0', '#3436C7', '#223273'];
 const COLOR_PIE_16 = [
   '#03588C',

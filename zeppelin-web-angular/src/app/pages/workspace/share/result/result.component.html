@@ -47,16 +47,17 @@
     </ul>
   </nz-dropdown-menu>
 
-  <a class="setting-trigger" tabindex="-1" (click)="switchSetting()">
+  <button
+    type="button"
+    nz-button
+    nzType="link"
+    class="setting-trigger"
+    [attr.aria-expanded]="!!config?.graph?.optionOpen"
+    (click)="switchSetting()"
+  >
     Setting
-    <i
-      nz-icon
-      nzType="caret-down"
-      [nzRotate]="config?.graph?.optionOpen ? 180 : 0"
-      class="setting-icon"
-      nz-dropdown
-    ></i>
-  </a>
+    <i nz-icon nzType="caret-down" [nzRotate]="config?.graph?.optionOpen ? 180 : 0"></i>
+  </button>
 </div>
 <div nz-resizable nzPreview (nzResizeEnd)="onResize($event)" [nzGridColumnCount]="12" [nzMinColumn]="1">
   <nz-resize-handle nzDirection="bottomRight" *ngIf="!published">

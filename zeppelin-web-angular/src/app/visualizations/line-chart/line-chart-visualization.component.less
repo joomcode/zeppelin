@@ -13,6 +13,27 @@
 @import "theme-mixin";
 
 .themeMixin({
+  .series-legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px 12px;
+    button {
+      border: 0;
+      background: transparent;
+      color: @text-color;
+      cursor: pointer;
+      padding: 2px 4px;
+    }
+    button[aria-pressed="false"] { opacity: .5; }
+    span {
+      display: inline-block;
+      width: 10px;
+      height: 3px;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+  }
   .zoom-tips {
     color: @text-color-secondary;
   }

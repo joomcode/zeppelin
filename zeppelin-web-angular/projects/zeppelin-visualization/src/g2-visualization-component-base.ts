@@ -13,6 +13,7 @@
 import { Component, ElementRef, OnDestroy } from '@angular/core';
 
 import * as G2 from '@antv/g2';
+import { escape } from 'lodash';
 
 import { GraphConfig } from '@zeppelin/sdk';
 import { Visualization } from './visualization';
@@ -74,6 +75,7 @@ export abstract class G2VisualizationComponentBase implements OnDestroy {
       this.chart.clear();
     } else {
       if (this.container && this.container.nativeElement) {
+        this.container.nativeElement.style.position = 'relative';
         this.chart = new G2.Chart({
           forceFit: true,
           container: this.container.nativeElement,
@@ -93,6 +95,18 @@ export abstract class G2VisualizationComponentBase implements OnDestroy {
         throw new Error(`Can't find the container, Please make sure on correct assignment.`);
       }
     }
+    this.chart.tooltip({
+      useHtml: true,
+      // @ts-expect-error G2 3 accepts false at runtime but omits it from its declarations.
+      crosshairs: false,
+      htmlContent: (title, items) => {
+        const heading = config.mode === 'pieChart' ? '' : `<strong>${escape(String(title))}</strong>`;
+        const rows = items
+          .map(item => `<div><span>${escape(String(item.name))}</span><b>${escape(String(item.value))}</b></div>`)
+          .join('');
+        return `<div class="zeppelin-chart-tooltip" role="tooltip">${heading}${rows}</div>`;
+      }
+    });
     return this.chart;
   }
 

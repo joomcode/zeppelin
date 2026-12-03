@@ -52,9 +52,6 @@ export class PieChartVisualizationComponent extends G2VisualizationComponentBase
   }
 
   renderBefore(_config: GraphConfig, chart: G2.Chart) {
-    chart.tooltip({
-      showTitle: false
-    });
     chart.coord('theta', {
       radius: 0.75
     });
