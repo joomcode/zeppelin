@@ -66,11 +66,6 @@ export class ScatterChartVisualizationComponent extends G2VisualizationComponent
     const key = this.getKey();
     const size = get(config.setting, 'scatterChart.size.name');
     this.setScale(chart);
-    chart.tooltip({
-      crosshairs: {
-        type: 'cross'
-      }
-    });
     chart.legend('__value__', false);
     // point
     const geom = chart
