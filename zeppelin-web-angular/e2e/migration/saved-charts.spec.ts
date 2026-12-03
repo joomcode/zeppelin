@@ -74,15 +74,26 @@ test('saved charts show numeric sums, isolated series and the linked paragraph s
     // The first category occupies the left half of this two-category chart.
     await canvas.hover({ position: { x: Math.round(box.width * 0.25), y: Math.round(box.height * 0.55) } });
     await expect(tooltip).toContainText('1.23M');
-    await page.getByText('Show code', { exact: true }).click();
-    await expect(page.locator('details[open] pre')).toHaveText('%md\nlineChart');
-    await page.getByRole('link', { name: 'Open paragraph in notebook' }).click();
-    await expect(page).toHaveURL(base + '#/notebook/' + noteId + '?paragraph=' + paragraphs[0].id);
-    await expect(page.locator('zeppelin-notebook-paragraph .paragraph.focused')).toHaveCount(1);
+    const linked = page.getByTestId(paragraphs[0].id);
+    await expect(page.locator('zeppelin-notebook-paragraph')).toHaveCount(1);
+    await linked.locator('[nztooltiptitle="Show/hide the code"]').click();
+    const editor = linked.getByRole('textbox', { name: /Editor content/ });
+    await editor.click();
+    await editor.press('ControlOrMeta+A');
+    await page.keyboard.insertText('%md\nLinked paragraph saved');
+    await expect.poll(async () => {
+      const current = (await (await page.request.get(uri + noteId)).json()).body.paragraphs;
+      return current.map((p: { text: string }) => p.text);
+    }).toEqual(['%md\nLinked paragraph saved', paragraphs[1].text, paragraphs[2].text]);
+    await page.reload();
+    await expect(linked.locator('.view-lines')).toContainText('Linked paragraph saved');
+    await linked.locator('.run-para').click();
+    await expect(linked.getByTestId('paragraph-result')).toContainText('Linked paragraph saved');
+    await expect(page).toHaveURL(url + paragraphs[0].id);
 
     await page.goto(url + paragraphs[1].id + '?asIframe');
     await expect(series).toHaveText(['North', 'South']);
-    await expect(page.getByText('Show code', { exact: true })).toHaveCount(0);
+    await expect(page.locator('zeppelin-notebook-paragraph')).toHaveCount(0);
     await series.first().dblclick();
     await expect(series.first()).toHaveAttribute('aria-pressed', 'true');
     await expect(series.last()).toHaveAttribute('aria-pressed', 'false');
@@ -109,7 +120,7 @@ test('saved charts show numeric sums, isolated series and the linked paragraph s
     await page.goto(host);
     const embedded = page.frameLocator('iframe');
     await expect(embedded.locator('.series-legend button')).toHaveCount(2);
-    await expect(embedded.getByRole('link', { name: 'Open paragraph in notebook' })).toHaveCount(0);
+    await expect(embedded.locator('zeppelin-notebook-paragraph')).toHaveCount(0);
   } finally {
     await page.goto('about:blank');
     expect((await page.request.delete(uri + noteId)).ok()).toBe(true);

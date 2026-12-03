@@ -286,8 +286,8 @@ export class Message {
     this.send<OP.RELOAD_NOTE>(OP.RELOAD_NOTE, { id: noteId });
   }
 
-  getNote(noteId: string): void {
-    this.send<OP.GET_NOTE>(OP.GET_NOTE, { id: noteId });
+  getNote(noteId: string, paragraphAccess = false): void {
+    this.send<OP.GET_NOTE>(OP.GET_NOTE, { id: noteId, ...(paragraphAccess ? { paragraphAccess: true } : {}) });
   }
 
   updateNote(noteId: string, noteName: string, noteConfig: NoteConfig): void {

@@ -778,8 +778,13 @@ public class NotebookServer implements AngularObjectRegistryListener,
           public void onSuccess(Note note, ServiceContext context)
               throws IOException {
             connectionManager.addNoteConnection(note.getId(), conn);
-            conn.send(
-                serializeMessage(new Message(OP.NOTE).put("note", note)));
+            Message reply = new Message(OP.NOTE).put("note", note);
+            if (Boolean.TRUE.equals(fromMessage.get("paragraphAccess"))) {
+              reply.put("paragraphAccess", Map.of(
+                  "write", authorizationService.isWriter(noteId, context.getUserAndRoles()),
+                  "run", authorizationService.isRunner(noteId, context.getUserAndRoles())));
+            }
+            conn.send(serializeMessage(reply));
             updateAngularObjectRegistry(conn, note);
             sendAllAngularObjects(note, context.getAutheInfo().getUser(),
                 conn);

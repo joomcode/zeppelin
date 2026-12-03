@@ -13,24 +13,22 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
-  OnInit,
+  Input,
+  OnChanges,
+  SimpleChanges,
   QueryList,
   TemplateRef,
   ViewChild,
   ViewChildren
 } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
-import { publishedSymbol, MessageListener, ParagraphBase, Published } from '@zeppelin/core';
+import { ParagraphBase } from '@zeppelin/core';
 import {
-  MessageReceiveDataTypeMap,
-  OP,
   ParagraphConfigResult,
   ParagraphItem,
   ParagraphIResultsMsgItem
 } from '@zeppelin/sdk';
 import { HeliumService, MessageService, NgZService, NoteStatusService } from '@zeppelin/services';
 import { SpellResult } from '@zeppelin/spell';
-import { isNil } from 'lodash';
 import { NzModalService } from 'ng-zorro-antd/modal';
 import { NotebookParagraphResultComponent } from '../../share/result/result.component';
 
@@ -40,76 +38,37 @@ import { NotebookParagraphResultComponent } from '../../share/result/result.comp
   styleUrls: ['./paragraph.component.less'],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class PublishedParagraphComponent extends ParagraphBase implements Published, OnInit {
-  readonly [publishedSymbol] = true;
-
-  noteId: string | null = null;
-  paragraphId: string | null = null;
-  canPreviewSource = false;
-  previewCode: string = '';
+export class PublishedParagraphComponent extends ParagraphBase implements OnChanges {
+  @Input() source!: ParagraphItem;
+  @Input() canRun = false;
+  @Input() embedded = true;
+  previewCode = '';
 
   @ViewChild('codePreviewModal', { static: true }) codePreviewModal!: TemplateRef<void>;
   @ViewChildren(NotebookParagraphResultComponent)
   notebookParagraphResultComponents!: QueryList<NotebookParagraphResultComponent>;
 
-  // Result components render their chart after view creation. Recreate it when the linked paragraph changes.
-  readonly trackResult = (index: number) => `${this.noteId}/${this.paragraph?.id}/${index}`;
-
   constructor(
     public messageService: MessageService,
-    private activatedRoute: ActivatedRoute,
     private heliumService: HeliumService,
-    private router: Router,
     private nzModalService: NzModalService,
-    protected override noteStatusService: NoteStatusService,
+    noteStatusService: NoteStatusService,
     ngZService: NgZService,
     cdr: ChangeDetectorRef
   ) {
     super(messageService, noteStatusService, ngZService, cdr);
-    this.activatedRoute.params.subscribe(params => {
-      if (typeof params.noteId !== 'string') {
-        throw new Error(`noteId path parameter should be string, but got ${typeof params.noteId} instead.`);
+  }
+
+  ngOnChanges(changes: SimpleChanges) {
+    if (changes.source) {
+      this.paragraph = this.source;
+      const empty = !this.source.results;
+      this.setResults(this.source);
+      this.originalText = this.source.text;
+      this.initializeDefault(this.source.config, this.source.settings);
+      if (changes.source.firstChange && this.embedded && this.canRun && empty) {
+        this.showRunConfirmationModal();
       }
-      this.paragraph = undefined;
-      this.results = [];
-      this.configs = {};
-      this.noteId = params.noteId;
-      this.paragraphId = params.paragraphId!;
-      this.messageService.getNote(params.noteId);
-    });
-  }
-
-  get showStandaloneControls(): boolean {
-    return window.self === window.top && !this.activatedRoute.snapshot.queryParamMap.has('asIframe');
-  }
-
-  ngOnInit() {}
-
-  @MessageListener(OP.NOTE)
-  getNote(data: MessageReceiveDataTypeMap[OP.NOTE]) {
-    const note = data.note;
-    if (!isNil(note) && note.id === this.noteId) {
-      this.canPreviewSource = !this.noteStatusService.viewOnly(note);
-      this.paragraph = note.paragraphs.find(p => p.id === this.paragraphId);
-      if (this.paragraph) {
-        if (!this.paragraph.results) {
-          this.showRunConfirmationModal();
-        }
-        this.setResults(this.paragraph);
-        this.originalText = this.paragraph.text;
-        this.initializeDefault(this.paragraph.config, this.paragraph.settings);
-      } else {
-        this.handleParagraphNotFound(note.name || this.noteId!, this.paragraphId!);
-        return;
-      }
-    }
-    this.cdr.markForCheck();
-  }
-
-  @MessageListener(OP.ERROR_INFO)
-  handleError(data: MessageReceiveDataTypeMap[OP.ERROR_INFO]) {
-    if (data.info && data.info.includes('404')) {
-      this.handleNoteNotFound(this.noteId!);
     }
   }
 
@@ -132,7 +91,7 @@ export class PublishedParagraphComponent extends ParagraphBase implements Publis
       throw new Error('paragraph is not defined');
     }
     const text = this.paragraph.text;
-    if (text && !this.isParagraphRunning) {
+    if (this.canRun && text && !this.isParagraphRunning) {
       const magic = SpellResult.extractMagic(this.paragraph.text);
       if (magic && this.heliumService.getSpellByMagic(magic)) {
         this.runParagraphUsingSpell(text, magic, false);
@@ -163,26 +122,6 @@ export class PublishedParagraphComponent extends ParagraphBase implements Publis
       nzCancelText: 'Cancel',
       nzWidth: 600,
       nzOnOk: () => this.runParagraph()
-    });
-  }
-
-  private handleParagraphNotFound(noteName: string, paragraphId: string): void {
-    this.router.navigate(['/']).then(() => {
-      this.nzModalService.error({
-        nzTitle: 'Paragraph Not Found',
-        nzContent: `The paragraph "${paragraphId}" does not exist in notebook "${noteName}". You have been redirected to the home page.`,
-        nzOkText: 'OK'
-      });
-    });
-  }
-
-  private handleNoteNotFound(noteId: string): void {
-    this.router.navigate(['/']).then(() => {
-      this.nzModalService.error({
-        nzTitle: 'Notebook Not Found',
-        nzContent: `The notebook "${noteId}" does not exist or you don't have permission to access it. You have been redirected to the home page.`,
-        nzOkText: 'OK'
-      });
     });
   }
 }

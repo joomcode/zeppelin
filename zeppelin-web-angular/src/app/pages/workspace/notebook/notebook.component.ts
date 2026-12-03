@@ -25,6 +25,7 @@ import { isNil } from 'lodash';
 import { combineLatest, Subject } from 'rxjs';
 import { distinctUntilKeyChanged, map, startWith, takeUntil } from 'rxjs/operators';
 
+import { NzModalService } from 'ng-zorro-antd/modal';
 import { NzResizeEvent } from 'ng-zorro-antd/resizable';
 
 import { MessageListener, MessageListenersManager } from '@zeppelin/core';
@@ -61,6 +62,7 @@ export class NotebookComponent extends MessageListenersManager implements OnInit
   private destroy$ = new Subject();
   note?: Exclude<Note['note'], undefined>;
   permissions?: Permissions;
+  linkedAccess?: Note['paragraphAccess'];
   selectId: string | null = null;
   scrolledId: string | null = null;
   isOwner = true;
@@ -102,11 +104,22 @@ export class NotebookComponent extends MessageListenersManager implements OnInit
       } else {
         this.removeParagraphFromNgZ();
       }
+      if (this.note?.id !== note.id) {
+        this.linkedAccess = undefined;
+      }
       this.note = note;
       const { paragraphId } = this.activatedRoute.snapshot.params;
       if (paragraphId) {
-        this.note = this.cleanParagraphExcept(this.note, paragraphId);
-        this.initializeLookAndFeel(this.note);
+        this.linkedAccess = data.paragraphAccess ?? this.linkedAccess;
+        const paragraph = note.paragraphs.find(p => p.id === paragraphId);
+        if (!paragraph) {
+          this.linkedParagraphNotFound();
+          return;
+        }
+        this.note = { ...note, paragraphs: [paragraph] };
+        if (this.linkedAccess?.write) {
+          this.getInterpreterBindings(this.note);
+        }
       } else {
         this.initializeLookAndFeel(this.note);
         this.getInterpreterBindings(this.note);
@@ -147,6 +160,10 @@ export class NotebookComponent extends MessageListenersManager implements OnInit
   @MessageListener(OP.PARAGRAPH_REMOVED)
   removeParagraph(data: MessageReceiveDataTypeMap[OP.PARAGRAPH_REMOVED]) {
     const { paragraphId } = this.activatedRoute.snapshot.params;
+    if (paragraphId === data.id) {
+      this.linkedParagraphNotFound();
+      return;
+    }
     if (paragraphId || this.revisionView) {
       return;
     }
@@ -365,16 +382,11 @@ export class NotebookComponent extends MessageListenersManager implements OnInit
     }
   }
 
-  cleanParagraphExcept(note: Exclude<Note['note'], undefined>, paragraphId: string) {
-    const targetParagraph = note.paragraphs.find(p => p.id === paragraphId);
-    if (!targetParagraph) {
-      throw new Error(`Paragraph ${paragraphId} not found`);
-    }
-    const config = targetParagraph.config || {};
-    config.editorHide = true;
-    config.tableHide = false;
-    const paragraphs = [{ ...targetParagraph, config }];
-    return { ...note, paragraphs };
+  private linkedParagraphNotFound() {
+    this.note = undefined;
+    this.router.navigate(['/']).then(() => {
+      this.modal.error({ nzTitle: 'Paragraph Not Found', nzContent: 'The linked paragraph is unavailable.' });
+    });
   }
 
   setAllParagraphTableHide(tableHide: boolean) {
@@ -431,7 +443,8 @@ export class NotebookComponent extends MessageListenersManager implements OnInit
   constructor(
     public messageService: MessageService,
     protected ngZService: NgZService,
-    private activatedRoute: ActivatedRoute,
+    protected activatedRoute: ActivatedRoute,
+    private modal: NzModalService,
     private cdr: ChangeDetectorRef,
     private noteStatusService: NoteStatusService,
     private noteVarShareService: NoteVarShareService,
@@ -454,6 +467,7 @@ export class NotebookComponent extends MessageListenersManager implements OnInit
       .subscribe(id => {
         this.onParagraphSelect(id);
         this.onParagraphScrolled(id);
+        this.cdr.markForCheck();
       });
     this.activatedRoute.params.pipe(takeUntil(this.destroy$), distinctUntilKeyChanged('noteId')).subscribe(() => {
       this.noteVarShareService.clear();
@@ -472,17 +486,25 @@ export class NotebookComponent extends MessageListenersManager implements OnInit
       .pipe(takeUntil(this.destroy$))
       .subscribe(([params, connected]) => {
         if (connected) {
-          const { noteId, revisionId } = params;
+          const { noteId, paragraphId, revisionId } = params;
+          if (paragraphId && this.note && (this.note.id !== noteId || this.note.paragraphs[0]?.id !== paragraphId)) {
+            this.killSaveTimer();
+            this.saveNote();
+            this.note = undefined;
+            this.linkedAccess = undefined;
+          }
           if (!noteId) {
             throw new Error('Route parameter `noteId` is required.');
           }
           if (revisionId) {
             this.messageService.noteRevision(noteId, revisionId);
           } else {
-            this.messageService.getNote(noteId);
+            this.messageService.getNote(noteId, !!params.paragraphId);
           }
           this.cdr.markForCheck();
-          this.messageService.listRevisionHistory(noteId);
+          if (!params.paragraphId) {
+            this.messageService.listRevisionHistory(noteId);
+          }
           // TODO(hsuanxyz) scroll to current paragraph
         }
       });

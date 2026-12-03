@@ -51,6 +51,7 @@ export class NotebookParagraphControlComponent implements OnInit, OnChanges {
   @Input() runtimeInfos?: RuntimeInfos;
   @Input() colWidthOption: number[] = [];
   @Input() first = false;
+  @Input() linked = false;
   @Input() last = false;
   @Input() titleShow?: boolean = false;
   @Input() showLineNumbers?: boolean = false;
@@ -163,7 +164,7 @@ export class NotebookParagraphControlComponent implements OnInit, OnChanges {
       },
       {
         label: 'Insert new',
-        show: true,
+        show: !this.linked,
         disabled: this.isEntireNoteRunning,
         icon: 'plus',
         trigger: () => this.trigger(this.insertNew),
@@ -171,7 +172,7 @@ export class NotebookParagraphControlComponent implements OnInit, OnChanges {
       },
       {
         label: 'Clone paragraph',
-        show: true,
+        show: !this.linked,
         disabled: this.isEntireNoteRunning,
         icon: 'copy',
         trigger: () => this.trigger(this.cloneParagraph),

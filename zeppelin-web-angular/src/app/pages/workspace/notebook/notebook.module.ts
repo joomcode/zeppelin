@@ -39,6 +39,8 @@ import { NzToolTipModule } from 'ng-zorro-antd/tooltip';
 
 import { ShareModule } from '@zeppelin/share';
 
+import { LinkedParagraphComponent } from '../published/linked-paragraph.component';
+import { PublishedParagraphComponent } from '../published/paragraph/paragraph.component';
 import { WorkspaceShareModule } from '../share/share.module';
 import { NotebookAddParagraphComponent } from './add-paragraph/add-paragraph.component';
 import { NotebookInterpreterBindingComponent } from './interpreter-binding/interpreter-binding.component';
@@ -60,6 +62,8 @@ import { NotebookSidebarComponent } from './sidebar/sidebar.component';
 @NgModule({
   declarations: [
     NotebookComponent,
+    LinkedParagraphComponent,
+    PublishedParagraphComponent,
     NotebookActionBarComponent,
     NotebookInterpreterBindingComponent,
     NotebookPermissionsComponent,
