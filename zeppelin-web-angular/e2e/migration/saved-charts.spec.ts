@@ -36,9 +36,7 @@ function savedParagraph(mode: string, values = [columns[2]]) {
   };
 }
 
-test('saved charts show numeric sums, isolated series and the linked paragraph source', async ({ page }) => {
-  const uri = base + 'api/notebook/';
-  const name = 'Saved chart regression ' + Date.now();
+test.beforeEach(async ({ page }) => {
   if (process.env.ZEPPELIN_REGRESSION_CREDENTIALS) {
     const { audit_owner } = JSON.parse(fs.readFileSync(process.env.ZEPPELIN_REGRESSION_CREDENTIALS, 'utf8'));
     const login = await page.request.post(base + 'api/login', {
@@ -46,6 +44,11 @@ test('saved charts show numeric sums, isolated series and the linked paragraph s
     });
     expect(login.ok()).toBe(true);
   }
+});
+
+test('saved charts show numeric sums, isolated series and the linked paragraph source', async ({ page }) => {
+  const uri = base + 'api/notebook/';
+  const name = 'Saved chart regression ' + Date.now();
   const metrics = savedParagraph('lineChart', [columns[2], { ...columns[2], aggr: 'avg' }]);
   metrics.id = 'paragraph_compare';
   const created = await page.request.post(uri + 'import', {
@@ -136,6 +139,53 @@ test('saved charts show numeric sums, isolated series and the linked paragraph s
     const embedded = page.frameLocator('iframe');
     await expect(embedded.locator('.series-legend button')).toHaveCount(2);
     await expect(embedded.locator('zeppelin-notebook-paragraph')).toHaveCount(0);
+  } finally {
+    await page.goto('about:blank');
+    expect((await page.request.delete(uri + noteId)).ok()).toBe(true);
+  }
+});
+
+test('compact paragraph displays the saved title and Classic text layout', async ({ page }, testInfo) => {
+  const name = 'Published paragraph layout ' + Date.now();
+  const output = 'Balloon linked paragraph verified 42';
+  const paragraph = {
+    id: 'paragraph_with_title',
+    title: 'lineChart',
+    text: '%spark',
+    status: 'FINISHED',
+    config: { title: true },
+    results: { code: 'SUCCESS', msg: [{ type: 'TEXT', data: output + '\n' }] }
+  };
+  const uri = base + 'api/notebook/';
+  const created = await page.request.post(uri + 'import', {
+    params: { notePath: '/' + name },
+    data: { name, version: '0.12.1', paragraphs: [paragraph, { ...paragraph, id: 'paragraph_hidden_title', config: { title: false } }] }
+  });
+  expect(created.ok()).toBe(true);
+  const noteId = (await created.json()).body;
+  try {
+    const route = '#/notebook/' + noteId + '/paragraph/';
+    await page.goto(base + route + paragraph.id + '?asIframe');
+    const title = page.getByRole('heading', { name: paragraph.title });
+    const text = page.getByText(output, { exact: true });
+    await expect(title).toBeVisible();
+    await expect(text).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page.locator('.embedded')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(title).toHaveCSS('font-weight', '700');
+    await expect(title).toHaveCSS('font-size', '17px');
+    await expect(text).toHaveCSS('font-size', '12px');
+    await expect(text).toHaveCSS('color', 'rgb(33, 33, 33)');
+    const headingBox = await title.boundingBox();
+    const textBox = await text.boundingBox();
+    expect(headingBox).toMatchObject({ x: 20, y: 7 });
+    expect(textBox?.x).toBe(20);
+    expect(textBox?.y).toBeCloseTo(33.3, 0);
+    await page.screenshot({ path: testInfo.outputPath('compact-paragraph.png'), clip: { x: 0, y: 0, width: 390, height: 85 } });
+
+    await page.goto(base + route + 'paragraph_hidden_title?asIframe');
+    await expect(text).toBeVisible();
+    await expect(page.getByRole('heading')).toHaveCount(0);
   } finally {
     await page.goto('about:blank');
     expect((await page.request.delete(uri + noteId)).ok()).toBe(true);

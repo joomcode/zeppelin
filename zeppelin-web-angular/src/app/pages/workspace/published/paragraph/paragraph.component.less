@@ -10,6 +10,39 @@
 * limitations under the License.
 */
 
+@import 'theme-mixin';
+
+@font-face {
+  font-family: 'Zeppelin Classic Roboto';
+  src: local('Roboto Medium'), local('Roboto-Medium'), url('../../../../../../../zeppelin-web/src/fonts/roboto-500-normal.woff') format('woff');
+  font-weight: 500;
+}
+
+.embedded {
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: 7px 10px 0;
+  color: #212121;
+
+  .paragraph-title {
+    width: 80%;
+    margin: 0 10px;
+    color: inherit;
+    font: 700 17px/1.42857143 'Zeppelin Classic Roboto', sans-serif;
+    overflow-wrap: break-word;
+  }
+}
+
+.themeMixin({
+  .embedded {
+    background: @component-background;
+  }
+});
+
+:host-context(.dark) .embedded {
+  color: inherit;
+}
+
 .code-preview-modal {
   .code-preview-content {
     margin-top: 12px;
