@@ -382,10 +382,10 @@ export class NotebookComponent extends MessageListenersManager implements OnInit
     }
   }
 
-  private linkedParagraphNotFound() {
+  protected linkedParagraphNotFound(title = 'Paragraph Not Found') {
     this.note = undefined;
     this.router.navigate(['/']).then(() => {
-      this.modal.error({ nzTitle: 'Paragraph Not Found', nzContent: 'The linked paragraph is unavailable.' });
+      this.modal.error({ nzTitle: title, nzContent: 'The linked paragraph is unavailable.' });
     });
   }
 

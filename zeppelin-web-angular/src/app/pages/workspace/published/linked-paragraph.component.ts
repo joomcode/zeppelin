@@ -11,7 +11,8 @@
  */
 
 import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { publishedSymbol } from '@zeppelin/core';
+import { MessageListener, publishedSymbol } from '@zeppelin/core';
+import { MessageReceiveDataTypeMap, OP } from '@zeppelin/sdk';
 import { NotebookComponent } from '../notebook/notebook.component';
 
 @Component({
@@ -21,6 +22,13 @@ import { NotebookComponent } from '../notebook/notebook.component';
 })
 export class LinkedParagraphComponent extends NotebookComponent {
   readonly [publishedSymbol] = true;
+
+  @MessageListener(OP.ERROR_INFO)
+  handleError(data: MessageReceiveDataTypeMap[OP.ERROR_INFO]) {
+    if (data.info?.includes('404')) {
+      this.linkedParagraphNotFound('Notebook Not Found');
+    }
+  }
 
   get embedded(): boolean {
     return window.self !== window.top || this.activatedRoute.snapshot.queryParamMap.has('asIframe');

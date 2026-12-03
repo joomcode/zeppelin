@@ -197,10 +197,6 @@ export class MessageService extends Message implements OnDestroy {
     super.reloadNote(noteId);
   }
 
-  getNote(noteId: string): void {
-    super.getNote(noteId);
-  }
-
   updateNote(noteId: string, noteName: string, noteConfig: NoteConfig): void {
     super.updateNote(noteId, noteName, noteConfig);
   }

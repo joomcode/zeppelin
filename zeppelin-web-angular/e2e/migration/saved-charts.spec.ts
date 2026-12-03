@@ -81,10 +81,12 @@ test('saved charts show numeric sums, isolated series and the linked paragraph s
     await editor.click();
     await editor.press('ControlOrMeta+A');
     await page.keyboard.insertText('%md\nLinked paragraph saved');
-    await expect.poll(async () => {
-      const current = (await (await page.request.get(uri + noteId)).json()).body.paragraphs;
-      return current.map((p: { text: string }) => p.text);
-    }).toEqual(['%md\nLinked paragraph saved', paragraphs[1].text, paragraphs[2].text]);
+    await expect
+      .poll(async () => {
+        const current = (await (await page.request.get(uri + noteId)).json()).body.paragraphs;
+        return current.map((p: { text: string }) => p.text);
+      })
+      .toEqual(['%md\nLinked paragraph saved', paragraphs[1].text, paragraphs[2].text]);
     await page.reload();
     await expect(linked.locator('.view-lines')).toContainText('Linked paragraph saved');
     await linked.locator('.run-para').click();
@@ -114,7 +116,7 @@ test('saved charts show numeric sums, isolated series and the linked paragraph s
     await page.route(host, route =>
       route.fulfill({
         contentType: 'text/html',
-        body: `<iframe title="Embedded chart" src="${url}${paragraphs[0].id}"></iframe>`
+        body: `<iframe title="Embedded chart" src="${url}${paragraphs[1].id}"></iframe>`
       })
     );
     await page.goto(host);

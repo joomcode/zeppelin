@@ -22,11 +22,7 @@ import {
   ViewChildren
 } from '@angular/core';
 import { ParagraphBase } from '@zeppelin/core';
-import {
-  ParagraphConfigResult,
-  ParagraphItem,
-  ParagraphIResultsMsgItem
-} from '@zeppelin/sdk';
+import { ParagraphConfigResult, ParagraphItem, ParagraphIResultsMsgItem } from '@zeppelin/sdk';
 import { HeliumService, MessageService, NgZService, NoteStatusService } from '@zeppelin/services';
 import { SpellResult } from '@zeppelin/spell';
 import { NzModalService } from 'ng-zorro-antd/modal';
