@@ -32,6 +32,7 @@ import { AreaChartVisualizationComponent } from './area-chart/area-chart-visuali
 import { BarChartVisualizationComponent } from './bar-chart/bar-chart-visualization.component';
 import { VisualizationPivotSettingComponent } from './common/pivot-setting/pivot-setting.component';
 import { VisualizationScatterSettingComponent } from './common/scatter-setting/scatter-setting.component';
+import { SeriesLegendComponent } from './common/series-legend/series-legend.component';
 import { VisualizationXAxisSettingComponent } from './common/x-axis-setting/x-axis-setting.component';
 import { LineChartVisualizationComponent } from './line-chart/line-chart-visualization.component';
 import { PieChartVisualizationComponent } from './pie-chart/pie-chart-visualization.component';
@@ -50,6 +51,7 @@ const VisualizationComponents = [
 @NgModule({
   declarations: [
     ...VisualizationComponents,
+    SeriesLegendComponent,
     VisualizationPivotSettingComponent,
     VisualizationScatterSettingComponent,
     VisualizationXAxisSettingComponent

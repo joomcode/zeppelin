@@ -9,6 +9,13 @@
   ~ See the License for the specific language governing permissions and
   ~ limitations under the License.
   -->
+<div *ngIf="paragraph && showStandaloneControls" class="paragraph-source">
+  <details *ngIf="canPreviewSource">
+    <summary>Show code</summary>
+    <pre>{{ paragraph.text }}</pre>
+  </details>
+  <a [routerLink]="['/notebook', noteId]" [queryParams]="{ paragraph: paragraphId }">Open paragraph in notebook</a>
+</div>
 <zeppelin-notebook-paragraph-dynamic-forms
   *ngIf="paragraph"
   [disable]="paragraph.status === 'RUNNING' || paragraph.status === 'PENDING'"
@@ -19,7 +26,7 @@
 ></zeppelin-notebook-paragraph-dynamic-forms>
 <ng-container *ngIf="paragraph">
   <zeppelin-notebook-paragraph-result
-    *ngFor="let result of results; index as i; trackBy: trackByIndexFn"
+    *ngFor="let result of results; index as i; trackBy: trackResult"
     [id]="paragraph.id"
     [published]="true"
     [currentCol]="paragraph.config.colWidth"

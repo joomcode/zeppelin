@@ -15,6 +15,7 @@
  */
 
 export * from './data-set';
+export * from './format-chart-value';
 export * from './g2-visualization-base';
 export * from './g2-visualization-component-base';
 export * from './pivot-transformation';

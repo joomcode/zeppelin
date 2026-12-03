@@ -104,6 +104,25 @@ export class PivotTransformation extends Transformation {
       aggregates = [];
     }
 
+    // A SQL NULL can arrive as text in a TABLE result. SUM and AVG in Classic
+    // use zero for non-numeric inputs. Keep the original field for grouping and counts.
+    const numericInputs = new Map<string, symbol>();
+    const aggregateInputs = config.values.map(value => {
+      if (value.aggr !== 'sum' && value.aggr !== 'avg') {
+        return value.name;
+      }
+      const input = numericInputs.get(value.name) || Symbol(value.name);
+      numericInputs.set(value.name, input);
+      return input;
+    });
+    const metricLabels = new Map(
+      values.map((field, i) => {
+        const metric = config.values[i];
+        const unique = metric && config.values.filter(v => v.name === metric.name).length === 1;
+        return [field, unique ? metric.name : field] as const;
+      })
+    );
+
     // try coercion to number type
     dv.transform({
       type: 'map',
@@ -115,6 +134,10 @@ export class PivotTransformation extends Transformation {
             row[k] = Number.isFinite(numberValue) ? numberValue : row[k];
           }
         });
+        numericInputs.forEach((input, field) => {
+          const value = Number(row[field]);
+          row[input] = Number.isFinite(value) ? value : 0;
+        });
         return row;
       }
     });
@@ -124,7 +147,7 @@ export class PivotTransformation extends Transformation {
       // aggregate values
       dv.transform({
         type: 'aggregate',
-        fields: config.values.map(v => v.name),
+        fields: aggregateInputs,
         operations: aggregates,
         as: values,
         groupBy: [...keys, ...groups]
@@ -193,7 +216,14 @@ export class PivotTransformation extends Transformation {
       dv.rows[groupKey].forEach(row => {
         const getKey = () => {
           if (config.mode !== 'pieChart') {
-            return groupName ? `${row.__key__}.${groupName}` : row.__key__;
+            if (config.mode === 'scatterChart') {
+              return groupName ? `${row.__key__}.${groupName}` : row.__key__;
+            }
+            if (groups.length === 1 && values.length === 1 && groupName) {
+              return groupName;
+            }
+            const metric = metricLabels.get(row.__key__) || row.__key__;
+            return groupName ? `${metric}.${groupName}` : metric;
           } else {
             const keyName = keys.map(k => row[k]).join('.');
             return groupName ? `${keyName}.${groupName}` : keyName;

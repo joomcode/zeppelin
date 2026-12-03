@@ -45,11 +45,15 @@ export class PublishedParagraphComponent extends ParagraphBase implements Publis
 
   noteId: string | null = null;
   paragraphId: string | null = null;
+  canPreviewSource = false;
   previewCode: string = '';
 
   @ViewChild('codePreviewModal', { static: true }) codePreviewModal!: TemplateRef<void>;
   @ViewChildren(NotebookParagraphResultComponent)
   notebookParagraphResultComponents!: QueryList<NotebookParagraphResultComponent>;
+
+  // Result components render their chart after view creation. Recreate it when the linked paragraph changes.
+  readonly trackResult = (index: number) => `${this.noteId}/${this.paragraph?.id}/${index}`;
 
   constructor(
     public messageService: MessageService,
@@ -57,7 +61,7 @@ export class PublishedParagraphComponent extends ParagraphBase implements Publis
     private heliumService: HeliumService,
     private router: Router,
     private nzModalService: NzModalService,
-    noteStatusService: NoteStatusService,
+    protected override noteStatusService: NoteStatusService,
     ngZService: NgZService,
     cdr: ChangeDetectorRef
   ) {
@@ -66,10 +70,17 @@ export class PublishedParagraphComponent extends ParagraphBase implements Publis
       if (typeof params.noteId !== 'string') {
         throw new Error(`noteId path parameter should be string, but got ${typeof params.noteId} instead.`);
       }
+      this.paragraph = undefined;
+      this.results = [];
+      this.configs = {};
       this.noteId = params.noteId;
       this.paragraphId = params.paragraphId!;
       this.messageService.getNote(params.noteId);
     });
+  }
+
+  get showStandaloneControls(): boolean {
+    return window.self === window.top && !this.activatedRoute.snapshot.queryParamMap.has('asIframe');
   }
 
   ngOnInit() {}
@@ -77,7 +88,8 @@ export class PublishedParagraphComponent extends ParagraphBase implements Publis
   @MessageListener(OP.NOTE)
   getNote(data: MessageReceiveDataTypeMap[OP.NOTE]) {
     const note = data.note;
-    if (!isNil(note)) {
+    if (!isNil(note) && note.id === this.noteId) {
+      this.canPreviewSource = !this.noteStatusService.viewOnly(note);
       this.paragraph = note.paragraphs.find(p => p.id === this.paragraphId);
       if (this.paragraph) {
         if (!this.paragraph.results) {
@@ -99,10 +111,6 @@ export class PublishedParagraphComponent extends ParagraphBase implements Publis
     if (data.info && data.info.includes('404')) {
       this.handleNoteNotFound(this.noteId!);
     }
-  }
-
-  trackByIndexFn(index: number) {
-    return index;
   }
 
   setResults(paragraph: ParagraphItem) {
