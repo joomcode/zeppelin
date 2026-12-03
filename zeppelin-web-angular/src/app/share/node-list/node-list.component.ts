@@ -10,10 +10,10 @@
  * limitations under the License.
  */
 
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Inject, Input, OnInit } from '@angular/core';
-import { NodeItem, TRASH_FOLDER_ID_TOKEN } from '@zeppelin/interfaces';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, OnInit, ViewChild } from '@angular/core';
+import { NodeItem } from '@zeppelin/interfaces';
 
-import { NzTreeNode, NzTreeNodeOptions } from 'ng-zorro-antd/tree';
+import { NzTreeComponent, NzTreeNode } from 'ng-zorro-antd/tree';
 
 import { MessageListener, MessageListenersManager } from '@zeppelin/core';
 import { MessageReceiveDataTypeMap, OP } from '@zeppelin/sdk';
@@ -30,11 +30,8 @@ import { NoteActionService } from './note-action.service';
 export class NodeListComponent extends MessageListenersManager implements OnInit {
   @Input() headerMode = false;
   searchValue = '';
-  searchPath = (node: NzTreeNodeOptions): boolean =>
-    String(node.path || node.id || node.title)
-      .toLowerCase()
-      .includes(this.searchValue.toLowerCase());
-  nodes: NzTreeNodeOptions[] = [];
+  @ViewChild(NzTreeComponent) private tree?: NzTreeComponent;
+  nodes: NodeItem[] = [];
   virtualHeight: string | null = null;
   activatedId?: string;
 
@@ -101,46 +98,34 @@ export class NodeListComponent extends MessageListenersManager implements OnInit
 
   @MessageListener(OP.NOTES_INFO)
   getNotes(data: MessageReceiveDataTypeMap[OP.NOTES_INFO]) {
-    // Large shared repositories can expose thousands of roots; only render the viewport.
-    this.virtualHeight = data.notes.length > 200 ? '60vh' : null;
     this.noteListService.setNotes(data.notes);
-    this.nodes = this.noteListService.notes.root.children
-      .sort((v1, v2) => this.noteComparator(v1, v2))
-      .map(item => ({ ...item, key: item.id }));
+    this.updateNodes();
     this.cdr.markForCheck();
   }
 
-  getNoteName(note: NodeItem) {
-    if (note.title === undefined || note.title.trim() === '') {
-      return `Note ${note.id}`;
-    } else {
-      return note.title;
-    }
+  setFilter(value: string) {
+    this.searchValue = value;
+    this.tree?.cdkVirtualScrollViewport?.scrollToIndex(0);
+    this.updateNodes();
   }
 
-  noteComparator(v1: NodeItem, v2: NodeItem) {
-    const note1 = v1;
-    const note2 = v2;
-    if (note1.id === this.TRASH_FOLDER_ID) {
-      return 1;
+  private updateNodes() {
+    const { flatList, root } = this.noteListService.notes;
+    const query = this.searchValue.toLowerCase();
+    if (query) {
+      this.nodes = flatList
+        .filter(note => (note.path || note.id).toLowerCase().includes(query))
+        .map(note => ({ ...note, key: note.id, title: note.path || note.id, nodeType: 'note', isLeaf: true }))
+        .sort((a, b) => a.title.localeCompare(b.title));
+    } else {
+      this.nodes = root.children;
     }
-    if (note2.id === this.TRASH_FOLDER_ID) {
-      return -1;
-    }
-    if (note1.children === undefined && note2.children !== undefined) {
-      return 1;
-    }
-    if (note1.children !== undefined && note2.children === undefined) {
-      return -1;
-    }
-    const noteName1 = this.getNoteName(note1);
-    const noteName2 = this.getNoteName(note2);
-    return noteName1.localeCompare(noteName2);
+    // A folder can expand to thousands of notes even when there are few roots.
+    this.virtualHeight = (query ? this.nodes.length : flatList.length) > 200 ? '60vh' : null;
   }
 
   constructor(
     public messageService: MessageService,
-    @Inject(TRASH_FOLDER_ID_TOKEN) public TRASH_FOLDER_ID: string,
     private noteListService: NoteListService,
     private noteActionService: NoteActionService,
     private cdr: ChangeDetectorRef

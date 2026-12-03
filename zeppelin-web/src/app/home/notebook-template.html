@@ -14,7 +14,7 @@ limitations under the License.
 
 <div ng-class="note_folder_renderer">
   <!-- note -->
-  <div ng-if="node.children == null && isFilterNote(node)" class="note-folder-item">
+  <div ng-if="node.children == null" class="note-folder-item">
     <a style="text-decoration: none;" href="#/notebook/{{node.id}}">
       <i style="font-size: 10px;"
          ng-class="query.q && node.isTrash ? 'fa fa-trash-o' : 'icon-doc'"></i> {{getNoteName(node)}}

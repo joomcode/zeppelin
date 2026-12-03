@@ -135,19 +135,11 @@ function HomeCtrl($scope, noteListFactory, websocketMsgSrv, $rootScope, arrayOrd
   };
 
   $scope.isFilterNote = function(note) {
-    if (!$scope.query.q) {
-      return true;
-    }
-
-    let noteName = note.name;
-    if (noteName.toLowerCase().indexOf($scope.query.q.toLowerCase()) > -1) {
-      return true;
-    }
-    return false;
+    return $scope.getNotePath(note).toLowerCase().includes($scope.query.q.toLowerCase());
   };
 
   $scope.getNoteName = function(note) {
-    return arrayOrderingSrv.getNoteName(note);
+    return $scope.query.q ? $scope.getNotePath(note) : arrayOrderingSrv.getNoteName(note);
   };
 
   $scope.getNotePath = function(note) {
