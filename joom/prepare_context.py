@@ -28,6 +28,9 @@ war = release / f'zeppelin-web-angular-{version}.war'
 with zipfile.ZipFile(war) as ui:
     if 'index.html' not in ui.namelist() or not any(n.startswith('main.') for n in ui.namelist()):
         raise ValueError('Angular WAR has no application bundle')
+with zipfile.ZipFile(release / f'zeppelin-web-{version}.war') as classic:
+    if 'index.html' not in classic.namelist() or not any(n.startswith('app.') and n.endswith('.js') for n in classic.namelist()):
+        raise ValueError('Classic WAR has no application bundle')
 for required in ['LICENSE', 'bin/zeppelin.sh', 'conf/zeppelin-site.xml.template',
                  f'lib/zeppelin-server-{version}.jar', f'interpreter/zeppelin-interpreter-shaded-{version}.jar',
                  'interpreter/spark/scala-2.12', 'interpreter/bigquery', 'interpreter/jdbc',

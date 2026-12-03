@@ -34,7 +34,7 @@ modules=zeppelin-server,markdown,shell,jdbc,livy,bigquery,spark/scala-2.12,zeppe
 # Runtime Spark/PySpark comes from datasci's Spark image, not an Apache archive.
 common=(-B -ntp -pl "$modules" -am -Dmaven.gitcommitid.nativegit=true -Ddownload.plugin.skip=true -DskipBundledPySpark=true -Dcheckstyle.skip=true -Pspark-3.5 -Pspark-scala-2.12)
 ./mvnw "${common[@]}" install -DskipTests
-./mvnw "${common[@]}" test -Dsurefire.failIfNoSpecifiedTests=false '-Dtest=AuthorizationPolicyTest,NoteAuthTest,NoteTest,LuceneSearchTest,GCSNotebookRepoTest,NotebookRepoPathValidationTest,NotebookServiceTest,NotebookRestApiTest#testRestParagraphEditsUpdateSearch,RemoteInterpreterCloseTest,ManagedInterpreterGroupTest,PooledRemoteFailureTest,BigQueryResultTest,DnsReadyTest,SparkUtilsTest,SparkInterpreterTest#testSparkInterpreter'
+./mvnw "${common[@]}" test -Dsurefire.failIfNoSpecifiedTests=false '-Dtest=AuthorizationPolicyTest,NoteAuthTest,NoteTest,LuceneSearchTest,GCSNotebookRepoTest,NotebookRepoPathValidationTest,NotebookServiceTest,NotebookRestApiTest#testRestParagraphEditsUpdateSearch,RemoteInterpreterCloseTest,ManagedInterpreterGroupTest,PooledRemoteFailureTest,BigQueryResultTest,DnsReadyTest,IndexHtmlServletTest,SparkUtilsTest,SparkInterpreterTest#testSparkInterpreter'
 python3 joom/test_impersonation.py
 python3 joom/check_changed_style.py
 ./mvnw -B -ntp org.apache.maven.plugins:maven-install-plugin:3.1.2:install-file   -Dfile=joom/vendor/shiro-remote-user-0.0.1-SNAPSHOT.jar -DgroupId=com.joom.vendor   -DartifactId=shiro-remote-user -Dversion=0.0.1 -Dpackaging=jar -DgeneratePom=true
@@ -52,7 +52,17 @@ version=$(python3 -c 'import xml.etree.ElementTree as E; print(E.parse("pom.xml"
 ./mvnw -B -ntp org.apache.maven.plugins:maven-install-plugin:3.1.2:install-file \
   -Dfile="zeppelin-web-angular/target/zeppelin-web-angular-${version}.war" \
   -DpomFile=zeppelin-web-angular/pom.xml
-./mvnw -B -ntp -pl zeppelin-distribution -Pbuild-distr package
+./mvnw -B -ntp -Pweb-classic -pl zeppelin-web 'frontend:install-node-and-npm@install node and npm'
+(
+  cd zeppelin-web
+  export PATH="$PWD/node:$PATH"
+  ./node/node ./node/node_modules/npm/bin/npm-cli.js ci --no-audit
+  ./node/node ./node/node_modules/npm/bin/npm-cli.js run build:dist
+)
+./mvnw -B -ntp -Pweb-classic -pl zeppelin-web war:war
+./mvnw -B -ntp org.apache.maven.plugins:maven-install-plugin:3.1.2:install-file \
+  -Dfile="zeppelin-web/target/zeppelin-web-${version}.war" -DpomFile=zeppelin-web/pom.xml
+./mvnw -B -ntp -pl zeppelin-distribution -Pbuild-distr,web-classic package
 python3 joom/prepare_context.py
 
 if [[ -n "$release_number" ]]; then

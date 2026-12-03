@@ -262,11 +262,9 @@ function NavCtrl($scope, $rootScope, $http, $routeParams, $location,
     return 'top';
   };
 
+  const alternateUi = document.getElementById('zeppelin-alternate-ui');
+  const newUiPath = alternateUi ? alternateUi.href : '/new/';
   $scope.resolveNewUiHref = function() {
-    if (location.pathname === '/') {
-      return '/new';
-    } else {
-      return '/';
-    }
+    return newUiPath + location.search + location.hash;
   };
 }

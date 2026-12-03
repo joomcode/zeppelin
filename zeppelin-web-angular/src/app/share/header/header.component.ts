@@ -33,7 +33,7 @@ export class HeaderComponent extends MessageListenersManager implements OnInit, 
   connectStatus = 'error';
   noteListVisible = false;
   queryStr: string | null = null;
-  classicUiHref: string;
+  private readonly classicUiPath = document.querySelector<HTMLLinkElement>('#zeppelin-alternate-ui')?.href ?? '/classic/';
 
   about() {
     this.nzModalService.create({
@@ -72,7 +72,6 @@ export class HeaderComponent extends MessageListenersManager implements OnInit, 
     private cdr: ChangeDetectorRef
   ) {
     super(messageService);
-    this.classicUiHref = this.resolveClassicUiHref();
   }
 
   ngOnInit() {
@@ -103,11 +102,7 @@ export class HeaderComponent extends MessageListenersManager implements OnInit, 
     super.ngOnDestroy();
   }
 
-  private resolveClassicUiHref() {
-    if (location.pathname === '/') {
-      return '/classic';
-    } else {
-      return '/';
-    }
+  get classicUiHref() {
+    return this.classicUiPath + location.search + location.hash;
   }
 }

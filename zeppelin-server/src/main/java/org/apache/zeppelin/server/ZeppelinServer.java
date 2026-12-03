@@ -218,14 +218,17 @@ public class ZeppelinServer implements AutoCloseable {
         });
 
     // Multiple Web UI
-    String newUiWebAppContextPath = isNewUiDefault(zConf) ?  zConf.getServerContextPath() : NON_DEFAULT_NEW_UI_WEB_APP_CONTEXT_PATH;
-    boolean newUiWebAppShouldExist = isNewUiDefault(zConf);
-    String classicUiWebAppContextPath = !isNewUiDefault(zConf) ? zConf.getServerContextPath() : NON_DEFAULT_CLASSIC_UI_WEB_APP_CONTEXT_PATH;
-    boolean classicUiWebAppShouldExist = !isNewUiDefault(zConf);
-    final WebAppContext newUiWebApp = setupWebAppContext(contexts, zConf, zConf.getString(ConfVars.ZEPPELIN_ANGULAR_WAR),
-        newUiWebAppContextPath, newUiWebAppShouldExist);
-    final WebAppContext classicUiWebApp = setupWebAppContext(contexts, zConf, zConf.getString(ConfVars.ZEPPELIN_WAR),
-        classicUiWebAppContextPath, classicUiWebAppShouldExist);
+    String context = StringUtils.removeEnd(zConf.getServerContextPath(), "/");
+    String defaultPath = context.isEmpty() ? "/" : context;
+    boolean newUiDefault = isNewUiDefault(zConf);
+    final WebAppContext newUiWebApp = setupWebAppContext(contexts, zConf,
+        zConf.getString(ConfVars.ZEPPELIN_ANGULAR_WAR),
+        newUiDefault ? defaultPath : context + NON_DEFAULT_NEW_UI_WEB_APP_CONTEXT_PATH,
+        newUiDefault, newUiDefault ? "classic/" : "../");
+    final WebAppContext classicUiWebApp = setupWebAppContext(contexts, zConf,
+        zConf.getString(ConfVars.ZEPPELIN_WAR),
+        newUiDefault ? context + NON_DEFAULT_CLASSIC_UI_WEB_APP_CONTEXT_PATH : defaultPath,
+        !newUiDefault, newUiDefault ? "../" : "new/");
 
     initWebApp(newUiWebApp);
     initWebApp(classicUiWebApp);
@@ -578,7 +581,8 @@ public class ZeppelinServer implements AutoCloseable {
   }
 
   private static WebAppContext setupWebAppContext(
-      ContextHandlerCollection contexts, ZeppelinConfiguration zConf, String warPath, String contextPath, boolean shouldExist) {
+      ContextHandlerCollection contexts, ZeppelinConfiguration zConf, String warPath,
+      String contextPath, boolean shouldExist, String alternateUiHref) {
     WebAppContext webApp = new WebAppContext();
     webApp.setContextPath(contextPath);
     LOGGER.info("warPath is: {}", warPath);
@@ -594,12 +598,13 @@ public class ZeppelinServer implements AutoCloseable {
       webApp.setWar(warFile.getAbsolutePath());
       webApp.setExtractWAR(false);
       File warTempDirectory = new File(zConf.getAbsoluteDir(ConfVars.ZEPPELIN_WAR_TEMPDIR) + contextPath);
-      warTempDirectory.mkdir();
+      warTempDirectory.mkdirs();
       LOGGER.info("ZeppelinServer Webapp path: {}", warTempDirectory.getPath());
       webApp.setTempDirectory(warTempDirectory);
     }
     // Explicit bind to root
-    webApp.addServlet(new ServletHolder(new IndexHtmlServlet(zConf, contextPath)), "/index.html");
+    IndexHtmlServlet indexServlet = new IndexHtmlServlet(zConf, contextPath, alternateUiHref);
+    webApp.addServlet(new ServletHolder(indexServlet), "/index.html");
     contexts.addHandler(webApp);
 
     webApp.addFilter(new FilterHolder(new CorsFilter(zConf)), "/*", EnumSet.allOf(DispatcherType.class));

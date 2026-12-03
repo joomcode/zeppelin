@@ -16,98 +16,54 @@
  */
 package org.apache.zeppelin.server;
 
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import static org.hamcrest.MatcherAssert.assertThat;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.io.PrintWriter;
-import java.net.URL;
-
-
-import org.apache.zeppelin.conf.ZeppelinConfiguration;
-import org.junit.jupiter.api.Disabled;
-import org.junit.jupiter.api.Test;
+import java.io.StringWriter;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import jakarta.servlet.ServletConfig;
 import jakarta.servlet.ServletContext;
-import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.zeppelin.conf.ZeppelinConfiguration;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
 class IndexHtmlServletTest {
+  @ParameterizedTest
+  @CsvSource({"/,classic/", "/zeppelin-gcp,classic/", "/zeppelin-gcp/classic,../",
+      "/zeppelin-gcp,new/", "/zeppelin-gcp/new,../"})
+  void rendersUiLinksAndAddons(String path, String alternate, @TempDir Path temp) throws Exception {
+    Path index = temp.resolve("index.html");
+    String head = path.endsWith("/classic") ? "<head>" : "<head></head>";
+    Files.writeString(index, "<html>" + head + "<body></body></html>");
+    ZeppelinConfiguration conf = mock(ZeppelinConfiguration.class);
+    when(conf.getHtmlHeadAddon()).thenReturn("<!-- head addon -->");
+    when(conf.getHtmlBodyAddon()).thenReturn("<!-- body addon -->");
+    ServletContext context = mock(ServletContext.class);
+    when(context.getResource("/index.html")).thenReturn(index.toUri().toURL());
+    ServletConfig config = mock(ServletConfig.class);
+    when(config.getServletContext()).thenReturn(context);
+    IndexHtmlServlet servlet = new IndexHtmlServlet(conf, path, alternate);
+    servlet.init(config);
 
-    private final static String TEST_BODY_ADDON = "<!-- foo -->";
-    private final static String TEST_HEAD_ADDON = "<!-- bar -->";
+    StringWriter output = new StringWriter();
+    HttpServletResponse response = mock(HttpServletResponse.class);
+    when(response.getWriter()).thenReturn(new PrintWriter(output));
+    servlet.doGet(mock(HttpServletRequest.class), response);
 
-    private final static String FILE_PATH_INDEX_HTML_ZEPPELIN_WEB = "../zeppelin-web/dist/index.html";
-    private final static String FILE_PATH_INDEX_HTML_ZEPPELIN_WEB_ANGULAR = "../zeppelin-web-angular/dist/zeppelin/index.html";
-
-
-    @Test
-    void testZeppelinWebHtmlAddon() throws IOException, ServletException {
-      ZeppelinConfiguration zConf = mock(ZeppelinConfiguration.class);
-      when(zConf.getHtmlBodyAddon()).thenReturn(TEST_BODY_ADDON);
-      when(zConf.getHtmlHeadAddon()).thenReturn(TEST_HEAD_ADDON);
-
-      ServletConfig sc = mock(ServletConfig.class);
-      ServletContext ctx = mock(ServletContext.class);
-      when(ctx.getResource("/index.html"))
-        .thenReturn(new URL("file:" + FILE_PATH_INDEX_HTML_ZEPPELIN_WEB));
-      when(sc.getServletContext()).thenReturn(ctx);
-
-      IndexHtmlServlet servlet = new IndexHtmlServlet(zConf, null);
-      servlet.init(sc);
-
-      HttpServletResponse mockResponse = mock(HttpServletResponse.class);
-      HttpServletRequest mockRequest = mock(HttpServletRequest.class);
-
-      // Catch content in ByteArrayOutputStream
-      ByteArrayOutputStream out = new ByteArrayOutputStream();
-      PrintWriter writer = new PrintWriter(out);
-      when(mockResponse.getWriter()).thenReturn(writer);
-
-      servlet.doGet(mockRequest, mockResponse);
-      writer.flush();
-      // Get Content
-      String content = new String(out.toString());
-
-      assertThat(content, containsString(TEST_BODY_ADDON));
-      assertThat(content, containsString(TEST_HEAD_ADDON));
-
-    }
-
-    @Test
-    @Disabled("ignored due to zeppelin-web-angular not build for core tests")
-    void testZeppelinWebAngularHtmlAddon() throws IOException, ServletException {
-      ZeppelinConfiguration zConf = mock(ZeppelinConfiguration.class);
-      when(zConf.getHtmlBodyAddon()).thenReturn(TEST_BODY_ADDON);
-      when(zConf.getHtmlHeadAddon()).thenReturn(TEST_HEAD_ADDON);
-
-      ServletConfig sc = mock(ServletConfig.class);
-      ServletContext ctx = mock(ServletContext.class);
-      when(ctx.getResource("/index.html"))
-        .thenReturn(new URL("file:" + FILE_PATH_INDEX_HTML_ZEPPELIN_WEB_ANGULAR));
-      when(sc.getServletContext()).thenReturn(ctx);
-
-      IndexHtmlServlet servlet = new IndexHtmlServlet(zConf, null);
-      servlet.init(sc);
-
-      HttpServletResponse mockResponse = mock(HttpServletResponse.class);
-      HttpServletRequest mockRequest = mock(HttpServletRequest.class);
-      ByteArrayOutputStream out = new ByteArrayOutputStream();
-      PrintWriter writer = new PrintWriter(out);
-      when(mockResponse.getWriter()).thenReturn(writer);
-
-      servlet.doGet(mockRequest, mockResponse);
-      writer.flush();
-      // Get Content
-      String content = new String(out.toString());
-
-      assertThat(content, containsString(TEST_BODY_ADDON));
-      assertThat(content, containsString(TEST_HEAD_ADDON));
-
-    }
+    String html = output.toString();
+    String base = path.endsWith("/") ? path : path + "/";
+    assertThat(html, containsString("<base href=\"" + base + "\">"));
+    assertThat(html, containsString("rel=\"alternate\" href=\"" + alternate + "\""));
+    assertThat(html, containsString("<!-- head addon -->"));
+    assertThat(html, containsString("<!-- body addon -->"));
+  }
 }

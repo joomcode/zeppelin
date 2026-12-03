@@ -19,7 +19,7 @@ as in the 0.9 build, and deploys the matched test runtime.
 
 Build in a fresh checkout with JDK 11. The release uses the upstream
 `zeppelin-distribution` Maven assembly. It packages the server dependencies,
-Angular WAR, interpreter modules configured for balloon, Kubernetes launcher,
+Angular and Classic UI WARs, interpreter modules configured for balloon, Kubernetes launcher,
 S3/GCS repositories, scripts and stock configuration from this revision.
 The Docker context adds the Jakarta-compatible remote-user extension and
 `joom-build.json` to that distribution.

@@ -47,11 +47,14 @@ public class IndexHtmlServlet extends HttpServlet {
   final String bodyAddon;
   final String headAddon;
   final String baseHref;
+  final String alternateUiLink;
 
-  public IndexHtmlServlet(ZeppelinConfiguration zConf, String contextPath) {
+  public IndexHtmlServlet(ZeppelinConfiguration zConf, String contextPath, String alternateUiHref) {
     this.bodyAddon = zConf.getHtmlBodyAddon();
     this.headAddon = zConf.getHtmlHeadAddon();
     this.baseHref = getBaseHref(contextPath);
+    this.alternateUiLink = "<link id=\"zeppelin-alternate-ui\" rel=\"alternate\" href=\""
+        + alternateUiHref + "\">";
   }
 
   @Override
@@ -81,15 +84,16 @@ public class IndexHtmlServlet extends HttpServlet {
             "Unable to process Head html addon. Could not find proper anchor in index.html.");
         }
       }
-      // process base href
+      // Classic HTML can omit the closing head tag when minified.
       if (baseHref != null) {
+        String links = baseHref + alternateUiLink;
         String baseTag = "<base href=\".*\">";
         if (content.matches(baseTag)) {
-          content = content.replaceAll(baseTag, baseHref);
+          content = content.replaceAll(baseTag, links);
         } else if (content.contains(TAG_HEAD_CLOSING)) {
-          content = content.replace(TAG_HEAD_CLOSING, baseHref + TAG_HEAD_CLOSING);
+          content = content.replace(TAG_HEAD_CLOSING, links + TAG_HEAD_CLOSING);
         } else if (content.contains(TAG_BODY_OPENING)) {
-          content = content.replace(TAG_BODY_OPENING, baseHref + TAG_BODY_OPENING);
+          content = content.replace(TAG_BODY_OPENING, links + TAG_BODY_OPENING);
         } else {
           LOGGER.error(
             "Unable to process base href. Could not find proper anchor in index.html.");
