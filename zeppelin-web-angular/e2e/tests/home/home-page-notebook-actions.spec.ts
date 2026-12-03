@@ -40,12 +40,38 @@ test.describe('Home Page Notebook Actions', () => {
       await expect(refreshIcon).toBeVisible();
     });
 
-    test('When filter is used Then should filter notebook list', async ({ page }) => {
-      test.skip(true, 'ZEPPELIN-6386: Notebook search filter in the New UI is too slow — re-enable when fixed');
-      await homePage.filterNotes('test');
-      await page.waitForLoadState('networkidle', { timeout: 15000 });
-      const filteredResults = await page.locator('nz-tree .node').count();
-      expect(filteredResults).toBeGreaterThan(0);
+    test('filters by full path and distinguishes notebooks with the same title', async ({ page }) => {
+      const paths = ['/Team/First/Report', '/Team/Second/Report', '/Other/Report [20%]'];
+      await page.routeWebSocket('**/ws', client => {
+        const server = client.connectToServer();
+        server.onMessage(message => {
+          const reply = JSON.parse(message.toString());
+          if (reply.op === 'NOTES_INFO') {
+            reply.data.notes = paths.map((path, id) => ({ id: String(id), path }));
+            client.send(JSON.stringify(reply));
+          } else {
+            client.send(message);
+          }
+        });
+      });
+      await page.reload();
+      const list = page.locator('zeppelin-node-list');
+      await expect(list.getByText('Other', { exact: true })).toBeVisible();
+
+      await homePage.filterNotes('/TEAM/');
+      const links = list.locator('.file a[href]');
+      await expect(links).toHaveText(paths.slice(0, 2));
+      await expect(links.nth(0)).toHaveAttribute('href', /#\/notebook\/0$/);
+      await expect(links.nth(1)).toHaveAttribute('href', /#\/notebook\/1$/);
+      await expect(list.locator('.folder')).toHaveCount(0);
+
+      await homePage.filterNotes('[20%]');
+      await expect(links).toHaveText([paths[2]]);
+      await homePage.filterNotes('#missing');
+      await expect(links).toHaveCount(0);
+
+      await homePage.filterNotes('');
+      await expect(list.getByText('Other', { exact: true })).toBeVisible();
     });
 
     test('When filter input receives special characters Then page should not crash', async ({ page }) => {
