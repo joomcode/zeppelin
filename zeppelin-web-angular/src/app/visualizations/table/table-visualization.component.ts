@@ -10,7 +10,7 @@
  * limitations under the License.
  */
 
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Inject, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, Inject, ViewChild } from '@angular/core';
 
 import { filter, maxBy, minBy, orderBy, sumBy } from 'lodash';
 import { NzTableComponent, NzTableSortOrder } from 'ng-zorro-antd/table';
@@ -51,16 +51,21 @@ function typeCoercion(value: string, type: ColType): string | number | Date {
   styleUrls: ['./table-visualization.component.less'],
   changeDetection: ChangeDetectionStrategy.OnPush
 })
-export class TableVisualizationComponent implements OnInit {
-  tableData?: TableData;
+export class TableVisualizationComponent {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  rows: any[] = [];
+  @ViewChild(NzTableComponent, { static: false }) nzTable!: NzTableComponent<any>;
+
+  @ViewChild(NzTableComponent, { read: ElementRef }) private viewport?: ElementRef<HTMLElement>;
+  tableData?: TableData;
+  rows: TableData['rows'] = [];
+  scrollRows: TableData['rows'] = [];
+  // Classic also accepts the string form of this saved checkbox.
+  paginate = String(this.visualization.getConfig().setting?.table?.tableOptionValue?.showPagination) === 'true';
   columns: string[] = [];
   colOptions = new Map<string, FilterOption>();
   types: ColType[] = ['string', 'number', 'date'];
   aggregations: AggregationType[] = ['count', 'sum', 'min', 'max', 'avg'];
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  @ViewChild(NzTableComponent, { static: false }) nzTable!: NzTableComponent<any>;
+  private readonly batchSize = 100;
 
   exportFile(type: 'csv' | 'xlsx', all = true) {
     const wb = utils.book_new();
@@ -68,10 +73,25 @@ export class TableVisualizationComponent implements OnInit {
     if (all) {
       ws = utils.json_to_sheet(this.rows);
     } else {
-      ws = utils.json_to_sheet([...this.nzTable.data]);
+      ws = utils.json_to_sheet(this.paginate ? [...this.nzTable.data] : this.visibleScrollRows());
     }
     utils.book_append_sheet(wb, ws, 'Sheet1');
     writeFile(wb, `export.${type}`);
+  }
+
+  setPaginate(paginate: boolean) {
+    this.paginate = paginate;
+    this.resetScroll();
+  }
+
+  extendScroll() {
+    const viewport = this.viewport!.nativeElement;
+    if (this.paginate || this.scrollRows.length >= this.rows.length) {
+      return;
+    }
+    if (viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= viewport.clientHeight) {
+      this.scrollRows = this.rows.slice(0, this.scrollRows.length + this.batchSize);
+    }
   }
 
   onChangeType(type: ColType, col: string) {
@@ -180,6 +200,7 @@ export class TableVisualizationComponent implements OnInit {
     });
     this.rows = filter(this.tableData.rows, row => terms.every(term => term(row)));
     this.rows = orderBy(this.rows, sortKeys, sortTypes);
+    this.resetScroll();
     this.cdr.markForCheck();
   }
 
@@ -187,8 +208,6 @@ export class TableVisualizationComponent implements OnInit {
     @Inject(VISUALIZATION) public visualization: Visualization,
     private cdr: ChangeDetectorRef
   ) {}
-
-  ngOnInit() {}
 
   render() {
     this.tableData = this.visualization.transformed;
@@ -198,5 +217,26 @@ export class TableVisualizationComponent implements OnInit {
       this.colOptions.set(col, new FilterOption());
     });
     this.filterRows();
+  }
+
+  private visibleScrollRows() {
+    const viewport = this.viewport!.nativeElement;
+    const { top, bottom } = viewport.getBoundingClientRect();
+    const headerBottom = viewport.querySelector('th')?.getBoundingClientRect().bottom ?? top;
+    const visible: TableData['rows'] = [];
+    viewport.querySelectorAll('tr[data-result-row]').forEach((element, index) => {
+      const row = element.getBoundingClientRect();
+      if (row.bottom > Math.max(top, headerBottom) && row.top < bottom) {
+        visible.push(this.scrollRows[index]);
+      }
+    });
+    return visible;
+  }
+
+  private resetScroll() {
+    this.scrollRows = this.paginate ? [] : this.rows.slice(0, this.batchSize);
+    if (this.viewport) {
+      this.viewport.nativeElement.scrollTop = 0;
+    }
   }
 }

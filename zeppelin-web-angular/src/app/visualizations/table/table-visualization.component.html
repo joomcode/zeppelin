@@ -10,10 +10,13 @@
   ~ limitations under the License.
   -->
 
-<button class="export-dropdown" nz-button nz-dropdown nzSize="small" [nzDropdownMenu]="menu">
-  <span>Export</span>
-  <i nz-icon nzType="down"></i>
-</button>
+<div class="table-controls">
+  <label nz-checkbox [ngModel]="paginate" (ngModelChange)="setPaginate($event)">Pagination</label>
+  <button nz-button nz-dropdown nzSize="small" [nzDropdownMenu]="menu">
+    <span>Export</span>
+    <i nz-icon nzType="down"></i>
+  </button>
+</div>
 <nz-dropdown-menu #menu="nzDropdownMenu">
   <ul nz-menu>
     <li nz-menu-item>
@@ -32,10 +35,17 @@
 </nz-dropdown-menu>
 <nz-table
   #table
+  [class.scroll-viewport]="!paginate"
+  [attr.tabindex]="paginate ? null : 0"
+  [attr.role]="paginate ? null : 'region'"
+  [attr.aria-label]="paginate ? null : 'Table results'"
+  (scroll)="extendScroll()"
   nzSize="small"
   nzShowSizeChanger
-  [nzScroll]="{ x: '1300px' }"
-  [nzData]="rows"
+  [nzShowPagination]="paginate"
+  [nzFrontPagination]="paginate"
+  [nzScroll]="paginate ? { x: '1300px' } : {}"
+  [nzData]="paginate ? rows : scrollRows"
   [nzFooter]="aggregatesFooter"
 >
   <thead>
@@ -116,7 +126,7 @@
     </tr>
   </thead>
   <tbody>
-    <tr *ngFor="let data of table.data">
+    <tr *ngFor="let data of table.data" data-result-row>
       <td *ngFor="let col of columns">{{ data[col] }}</td>
     </tr>
   </tbody>
