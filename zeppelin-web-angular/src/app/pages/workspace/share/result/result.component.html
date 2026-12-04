@@ -60,7 +60,9 @@
   </button>
 </div>
 <label
-  *ngIf="!published && result.type === datasetType.TABLE && config?.graph?.mode === 'table' && config?.graph?.optionOpen"
+  *ngIf="
+    !published && result.type === datasetType.TABLE && config?.graph?.mode === 'table' && config?.graph?.optionOpen
+  "
   nz-checkbox
   [ngModel]="isTablePaginated(config?.graph)"
   (ngModelChange)="setTablePagination($event)"
