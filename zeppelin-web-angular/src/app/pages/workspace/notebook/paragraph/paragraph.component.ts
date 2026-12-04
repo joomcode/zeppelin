@@ -88,6 +88,7 @@ export class NotebookParagraphComponent
   @Input() select: boolean = false;
   @Input() scrolled: boolean = false;
   @Input() index: number = -1;
+  @Input() linked = false;
   @Input() viewOnly!: boolean;
   @Input() last!: boolean;
   @Input() collaborativeMode = false;
@@ -296,6 +297,9 @@ export class NotebookParagraphComponent
   }
 
   cloneParagraph(position: string = 'below', newText?: string) {
+    if (this.linked) {
+      return;
+    }
     let newIndex = -1;
     for (let i = 0; i < this.note.paragraphs.length; i++) {
       if (this.note.paragraphs[i].id === this.paragraph.id) {
@@ -364,7 +368,7 @@ export class NotebookParagraphComponent
   }
 
   insertParagraph(position: string) {
-    if (this.revisionView) {
+    if (this.linked || this.revisionView) {
       return;
     }
     let newIndex = -1;
@@ -527,7 +531,7 @@ export class NotebookParagraphComponent
 
   openSingleParagraph(paragraphId: string): void {
     const noteId = this.note.id;
-    const redirectToUrl = `${location.protocol}//${location.host}${location.pathname}#/notebook/${noteId}/paragraph/${paragraphId}`;
+    const redirectToUrl = `${location.protocol}//${location.host}${location.pathname}#/notebook/${noteId}/paragraph/${paragraphId}?asIframe`;
     window.open(redirectToUrl);
   }
 
@@ -733,6 +737,9 @@ export class NotebookParagraphComponent
   }
 
   ngOnDestroy(): void {
+    if (this.linked) {
+      this.saveParagraph();
+    }
     super.ngOnDestroy();
   }
 }

@@ -31,10 +31,6 @@ const routes: Routes = [
         loadChildren: () => import('@zeppelin/pages/workspace/notebook/notebook.module').then(m => m.NotebookModule)
       },
       {
-        path: 'notebook/:noteId/paragraph',
-        loadChildren: () => import('@zeppelin/pages/workspace/published/published.module').then(m => m.PublishedModule)
-      },
-      {
         path: 'search/:queryStr',
         loadChildren: () =>
           import('@zeppelin/pages/workspace/notebook-search/notebook-search.module').then(m => m.NotebookSearchModule)

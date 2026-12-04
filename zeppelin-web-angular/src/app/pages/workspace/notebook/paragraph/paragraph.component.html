@@ -12,7 +12,7 @@
 
 <div class="paragraph-container" *ngIf="paragraph" (dblclick)="doubleClickParagraph()">
   <zeppelin-notebook-add-paragraph
-    *ngIf="!revisionView && looknfeel !== 'report'"
+    *ngIf="!linked && !revisionView && looknfeel !== 'report'"
     [disabled]="isEntireNoteRunning"
     (addParagraph)="insertParagraph('above')"
   ></zeppelin-notebook-add-paragraph>
@@ -33,6 +33,7 @@
       [status]="paragraph.status"
       [progress]="progress"
       [first]="first"
+      [linked]="linked"
       [last]="last"
       [runtimeInfos]="paragraph.runtimeInfos"
       [paragraphLength]="note.paragraphs.length"
@@ -120,7 +121,7 @@
     ></zeppelin-notebook-paragraph-footer>
   </div>
   <zeppelin-notebook-add-paragraph
-    *ngIf="!viewOnly && !revisionView && last && looknfeel !== 'report'"
+    *ngIf="!linked && !viewOnly && !revisionView && last && looknfeel !== 'report'"
     [disabled]="isEntireNoteRunning"
     (addParagraph)="insertParagraph('below')"
   ></zeppelin-notebook-add-paragraph>

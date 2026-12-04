@@ -36,9 +36,7 @@ function savedParagraph(mode: string, values = [columns[2]]) {
   };
 }
 
-test('saved charts show numeric sums, isolated series and the linked paragraph source', async ({ page }) => {
-  const uri = base + 'api/notebook/';
-  const name = 'Saved chart regression ' + Date.now();
+test.beforeEach(async ({ page }) => {
   if (process.env.ZEPPELIN_REGRESSION_CREDENTIALS) {
     const { audit_owner } = JSON.parse(fs.readFileSync(process.env.ZEPPELIN_REGRESSION_CREDENTIALS, 'utf8'));
     const login = await page.request.post(base + 'api/login', {
@@ -46,6 +44,11 @@ test('saved charts show numeric sums, isolated series and the linked paragraph s
     });
     expect(login.ok()).toBe(true);
   }
+});
+
+test('saved charts show numeric sums, isolated series and the linked paragraph source', async ({ page }) => {
+  const uri = base + 'api/notebook/';
+  const name = 'Saved chart regression ' + Date.now();
   const metrics = savedParagraph('lineChart', [columns[2], { ...columns[2], aggr: 'avg' }]);
   metrics.id = 'paragraph_compare';
   const created = await page.request.post(uri + 'import', {
@@ -74,20 +77,46 @@ test('saved charts show numeric sums, isolated series and the linked paragraph s
     // The first category occupies the left half of this two-category chart.
     await canvas.hover({ position: { x: Math.round(box.width * 0.25), y: Math.round(box.height * 0.55) } });
     await expect(tooltip).toContainText('1.23M');
-    await page.getByText('Show code', { exact: true }).click();
-    await expect(page.locator('details[open] pre')).toHaveText('%md\nlineChart');
-    await page.getByRole('link', { name: 'Open paragraph in notebook' }).click();
-    await expect(page).toHaveURL(base + '#/notebook/' + noteId + '?paragraph=' + paragraphs[0].id);
-    await expect(page.locator('zeppelin-notebook-paragraph .paragraph.focused')).toHaveCount(1);
+    const linked = page.getByTestId(paragraphs[0].id);
+    await expect(page.locator('zeppelin-notebook-paragraph')).toHaveCount(1);
+    await linked.locator('[nztooltiptitle="Show/hide the code"]').click();
+    const editor = linked.getByRole('textbox', { name: /Editor content/ });
+    await editor.click();
+    await editor.press('ControlOrMeta+A');
+    await page.keyboard.insertText('%md\nLinked paragraph saved');
+    await expect
+      .poll(async () => {
+        const current = (await (await page.request.get(uri + noteId)).json()).body.paragraphs;
+        return current.map((p: { text: string }) => p.text);
+      })
+      .toEqual(['%md\nLinked paragraph saved', paragraphs[1].text, paragraphs[2].text]);
+    await page.reload();
+    await expect(linked.locator('.view-lines')).toContainText('Linked paragraph saved');
+    await linked.locator('.run-para').click();
+    await expect(linked.getByTestId('paragraph-result')).toContainText('Linked paragraph saved');
+    await expect(page).toHaveURL(url + paragraphs[0].id);
 
-    await page.goto(url + paragraphs[1].id + '?asIframe');
-    await expect(series).toHaveText(['North', 'South']);
-    await expect(page.getByText('Show code', { exact: true })).toHaveCount(0);
-    await series.first().dblclick();
-    await expect(series.first()).toHaveAttribute('aria-pressed', 'true');
-    await expect(series.last()).toHaveAttribute('aria-pressed', 'false');
-    await series.first().dblclick();
-    await expect(series.last()).toHaveAttribute('aria-pressed', 'true');
+    await page.goto(base + '#/notebook/' + noteId);
+    const chart = page.getByTestId(paragraphs[1].id);
+    await chart.hover();
+    await chart.locator('[nztooltiptitle="More"]').click();
+    const [popup] = await Promise.all([
+      page.waitForEvent('popup'),
+      page.getByText('Link this paragraph', { exact: true }).click()
+    ]);
+    const sharedSeries = popup.locator('.series-legend button');
+    await expect(sharedSeries).toHaveText(['North', 'South']);
+    const sharedUrl = new URL(popup.url());
+    const [path, query] = sharedUrl.hash.split('?');
+    expect(path).toBe('#/notebook/' + noteId + '/paragraph/' + paragraphs[1].id);
+    expect(new URLSearchParams(query).has('asIframe')).toBe(true);
+    await expect(popup.locator('zeppelin-notebook-paragraph')).toHaveCount(0);
+    await sharedSeries.first().dblclick();
+    await expect(sharedSeries.first()).toHaveAttribute('aria-pressed', 'true');
+    await expect(sharedSeries.last()).toHaveAttribute('aria-pressed', 'false');
+    await sharedSeries.first().dblclick();
+    await expect(sharedSeries.last()).toHaveAttribute('aria-pressed', 'true');
+    await popup.close();
 
     await page.goto(url + paragraphs[2].id);
     await expect(series).toHaveText([
@@ -103,13 +132,60 @@ test('saved charts show numeric sums, isolated series and the linked paragraph s
     await page.route(host, route =>
       route.fulfill({
         contentType: 'text/html',
-        body: `<iframe title="Embedded chart" src="${url}${paragraphs[0].id}"></iframe>`
+        body: `<iframe title="Embedded chart" src="${url}${paragraphs[1].id}"></iframe>`
       })
     );
     await page.goto(host);
     const embedded = page.frameLocator('iframe');
     await expect(embedded.locator('.series-legend button')).toHaveCount(2);
-    await expect(embedded.getByRole('link', { name: 'Open paragraph in notebook' })).toHaveCount(0);
+    await expect(embedded.locator('zeppelin-notebook-paragraph')).toHaveCount(0);
+  } finally {
+    await page.goto('about:blank');
+    expect((await page.request.delete(uri + noteId)).ok()).toBe(true);
+  }
+});
+
+test('compact paragraph displays the saved title and Classic text layout', async ({ page }, testInfo) => {
+  const name = 'Published paragraph layout ' + Date.now();
+  const output = 'Balloon linked paragraph verified 42';
+  const paragraph = {
+    id: 'paragraph_with_title',
+    title: 'lineChart',
+    text: '%spark',
+    status: 'FINISHED',
+    config: { title: true },
+    results: { code: 'SUCCESS', msg: [{ type: 'TEXT', data: output + '\n' }] }
+  };
+  const uri = base + 'api/notebook/';
+  const created = await page.request.post(uri + 'import', {
+    params: { notePath: '/' + name },
+    data: { name, version: '0.12.1', paragraphs: [paragraph, { ...paragraph, id: 'paragraph_hidden_title', config: { title: false } }] }
+  });
+  expect(created.ok()).toBe(true);
+  const noteId = (await created.json()).body;
+  try {
+    const route = '#/notebook/' + noteId + '/paragraph/';
+    await page.goto(base + route + paragraph.id + '?asIframe');
+    const title = page.getByRole('heading', { name: paragraph.title });
+    const text = page.getByText(output, { exact: true });
+    await expect(title).toBeVisible();
+    await expect(text).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page.locator('.embedded')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(title).toHaveCSS('font-weight', '700');
+    await expect(title).toHaveCSS('font-size', '17px');
+    await expect(text).toHaveCSS('font-size', '12px');
+    await expect(text).toHaveCSS('color', 'rgb(33, 33, 33)');
+    const headingBox = await title.boundingBox();
+    const textBox = await text.boundingBox();
+    expect(headingBox).toMatchObject({ x: 20, y: 7 });
+    expect(textBox?.x).toBe(20);
+    expect(textBox?.y).toBeCloseTo(33.3, 0);
+    await page.screenshot({ path: testInfo.outputPath('compact-paragraph.png'), clip: { x: 0, y: 0, width: 390, height: 85 } });
+
+    await page.goto(base + route + 'paragraph_hidden_title?asIframe');
+    await expect(text).toBeVisible();
+    await expect(page.getByRole('heading')).toHaveCount(0);
   } finally {
     await page.goto('about:blank');
     expect((await page.request.delete(uri + noteId)).ok()).toBe(true);

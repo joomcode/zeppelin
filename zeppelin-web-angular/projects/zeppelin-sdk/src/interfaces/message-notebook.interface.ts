@@ -20,7 +20,7 @@ interface Name {
   name: string;
 }
 
-export type GetNode = ID;
+export type GetNode = ID & { paragraphAccess?: boolean };
 export type MoveNoteToTrash = ID;
 export type MoveFolderToTrash = ID;
 export type ReloadNote = ID;
@@ -48,6 +48,7 @@ export interface NoteUpdated {
 }
 
 export interface Note {
+  paragraphAccess?: { write: boolean; run: boolean };
   note?: {
     paragraphs: ParagraphItem[];
     name: string;

@@ -13,12 +13,17 @@
 import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
 
+import { LinkedParagraphComponent } from '../published/linked-paragraph.component';
 import { NotebookComponent } from './notebook.component';
 
 const routes: Routes = [
   {
     path: ':noteId',
     component: NotebookComponent
+  },
+  {
+    path: ':noteId/paragraph/:paragraphId',
+    component: LinkedParagraphComponent
   },
   {
     path: ':noteId/revision/:revisionId',
