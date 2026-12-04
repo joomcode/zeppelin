@@ -10,13 +10,10 @@
   ~ limitations under the License.
   -->
 
-<div class="table-controls">
-  <label nz-checkbox [ngModel]="paginate" (ngModelChange)="setPaginate($event)">Pagination</label>
-  <button nz-button nz-dropdown nzSize="small" [nzDropdownMenu]="menu">
-    <span>Export</span>
-    <i nz-icon nzType="down"></i>
-  </button>
-</div>
+<button class="export-dropdown" nz-button nz-dropdown nzSize="small" [nzDropdownMenu]="menu">
+  <span>Export</span>
+  <i nz-icon nzType="down"></i>
+</button>
 <nz-dropdown-menu #menu="nzDropdownMenu">
   <ul nz-menu>
     <li nz-menu-item>

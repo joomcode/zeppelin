@@ -313,6 +313,11 @@ export class GraphConfig {
   commonSetting: GraphConfigCommonSetting = {};
 }
 
+// Classic notebooks can store the checkbox as either a boolean or a string.
+export function isTablePaginated(graph?: GraphConfig): boolean {
+  return String(graph?.setting?.table?.tableOptionValue?.showPagination) === 'true';
+}
+
 export interface Progress {
   id: string;
   progress: number;
