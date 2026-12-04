@@ -32,10 +32,17 @@
 </nz-dropdown-menu>
 <nz-table
   #table
+  [class.scroll-viewport]="!paginate"
+  [attr.tabindex]="paginate ? null : 0"
+  [attr.role]="paginate ? null : 'region'"
+  [attr.aria-label]="paginate ? null : 'Table results'"
+  (scroll)="extendScroll()"
   nzSize="small"
   nzShowSizeChanger
-  [nzScroll]="{ x: '1300px' }"
-  [nzData]="rows"
+  [nzShowPagination]="paginate"
+  [nzFrontPagination]="paginate"
+  [nzScroll]="paginate ? { x: '1300px' } : {}"
+  [nzData]="paginate ? rows : scrollRows"
   [nzFooter]="aggregatesFooter"
 >
   <thead>
@@ -116,7 +123,7 @@
     </tr>
   </thead>
   <tbody>
-    <tr *ngFor="let data of table.data">
+    <tr *ngFor="let data of table.data" data-result-row>
       <td *ngFor="let col of columns">{{ data[col] }}</td>
     </tr>
   </tbody>

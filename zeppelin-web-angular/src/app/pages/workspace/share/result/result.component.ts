@@ -28,7 +28,7 @@ import {
 import { DomSanitizer, SafeHtml, SafeUrl } from '@angular/platform-browser';
 import { AnsiUp } from 'ansi_up';
 import * as hljs from 'highlight.js';
-import { cloneDeep, isEqual } from 'lodash';
+import { cloneDeep, isEqual, set } from 'lodash';
 import { NzResizeEvent } from 'ng-zorro-antd/resizable';
 import { Subject, Subscription } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
@@ -37,6 +37,7 @@ import { utils, writeFile, WritingOptions } from 'xlsx';
 import {
   DatasetType,
   GraphConfig,
+  isTablePaginated,
   ParagraphConfigResult,
   ParagraphIResultsMsgItem,
   VisualizationLineChart,
@@ -109,6 +110,7 @@ export class NotebookParagraphResultComponent implements OnInit, AfterViewInit, 
 
   private destroy$ = new Subject();
   datasetType = DatasetType;
+  readonly isTablePaginated = isTablePaginated;
   angularComponent: DynamicTemplate | null = null;
   innerHTML: string | SafeHtml = '';
   plainText: string | SafeHtml = '';
@@ -284,8 +286,18 @@ export class NotebookParagraphResultComponent implements OnInit, AfterViewInit, 
       throw new Error('config is not defined');
     }
     this.config.graph.optionOpen = !this.config.graph.optionOpen;
-    this.renderGraph();
+    if (this.config.graph.mode !== 'table') {
+      this.renderGraph();
+    }
     this.configChange.emit(this.config);
+  }
+
+  setTablePagination(enabled: boolean) {
+    if (this.config) {
+      set(this.config.graph, 'setting.table.tableOptionValue.showPagination', enabled);
+      this.renderGraph();
+      this.configChange.emit(this.config);
+    }
   }
 
   updateResult(config: ParagraphConfigResult, result: ParagraphIResultsMsgItem) {

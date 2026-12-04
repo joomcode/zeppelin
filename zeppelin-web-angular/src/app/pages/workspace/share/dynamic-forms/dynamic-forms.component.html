@@ -30,18 +30,16 @@
           [disabled]="disable"
           (ngModelChange)="onFormChange()"
         />
-        <nz-select
+        <select
           *ngSwitchCase="formType.Select"
-          [nzDisabled]="disable"
+          class="ant-input"
+          [attr.aria-label]="form.displayName || form.name"
+          [disabled]="disable"
           [(ngModel)]="paramDefs[form.name]"
           (ngModelChange)="onFormChange()"
         >
-          <nz-option
-            *ngFor="let opt of form.options"
-            [nzLabel]="opt.displayName || opt.value"
-            [nzValue]="opt.value"
-          ></nz-option>
-        </nz-select>
+          <option *ngFor="let opt of form.options" [ngValue]="opt.value">{{ opt.displayName || opt.value }}</option>
+        </select>
         <nz-checkbox-group
           *ngSwitchCase="formType.CheckBox"
           [nzDisabled]="disable"
