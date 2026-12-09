@@ -22,10 +22,23 @@
 }
 
 .export-dropdown {
-  margin-bottom: 16px;
-  position: absolute;
-  bottom: 0;
-  left: 0;
+  margin-bottom: 8px;
+}
+
+.scroll-viewport {
+  display: block;
+  overflow: auto;
+  max-height: min(60vh, 400px);
+
+  ::ng-deep table {
+    min-width: 1300px;
+  }
+
+  th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
 }
 
 .themeMixin({
