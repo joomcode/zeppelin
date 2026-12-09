@@ -123,13 +123,14 @@ export class PivotTransformation extends Transformation {
       })
     );
 
-    // try coercion to number type
+    // Keep category labels verbatim, including leading zeroes and numeric prefixes.
+    const dimensions = new Set([...keys, ...groups]);
     dv.transform({
       type: 'map',
       // @ts-ignore: TODO - Should write type declaration file.
       callback: row => {
         Object.keys(row).forEach(k => {
-          if (config.keys.map(e => e.name).indexOf(k) === -1) {
+          if (!dimensions.has(k)) {
             const numberValue = Number.parseFloat(row[k]);
             row[k] = Number.isFinite(numberValue) ? numberValue : row[k];
           }

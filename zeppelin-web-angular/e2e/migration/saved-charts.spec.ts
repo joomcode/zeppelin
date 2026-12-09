@@ -145,6 +145,65 @@ test('saved charts show numeric sums, isolated series and the linked paragraph s
   }
 });
 
+test('stacked areas preserve category labels and show colors and visible totals', async ({ page }) => {
+  const fact = '1. units (actual)';
+  const forecast = '1. units (forecast)';
+  const data = [
+    'Day\tSource\tAmount',
+    `Mon\t${fact}\t7200`,
+    `Mon\t${fact}\t34.56`,
+    `Mon\t${forecast}\t1665.67`,
+    `Tue\t${fact}\t10`,
+    `Tue\t${forecast}\t20`
+  ].join('\n');
+  const paragraphs = ['stack', 'expand'].map(style => {
+    const p = savedParagraph('stackedAreaChart');
+    p.id = 'paragraph_' + style;
+    p.results.msg[0].data = data;
+    p.config.results[0].graph.setting.stackedAreaChart.style = style;
+    return p;
+  });
+  const name = 'Area series regression ' + Date.now();
+  const uri = base + 'api/notebook/';
+  const created = await page.request.post(uri + 'import', {
+    params: { notePath: '/' + name },
+    data: { name, version: '0.12.1', paragraphs }
+  });
+  expect(created.ok()).toBe(true);
+  const noteId = (await created.json()).body;
+  try {
+    for (const paragraph of paragraphs) {
+      await page.goto(base + '#/notebook/' + noteId + '/paragraph/' + paragraph.id + '?asIframe');
+      const legend = page.locator('.series-legend button');
+      await expect(legend).toHaveText([fact, forecast]);
+      const canvas = page.locator('canvas').first();
+      const box = await canvas.boundingBox();
+      if (!box) {
+        throw new Error('Chart canvas is missing');
+      }
+      const hover = () => canvas.hover({ position: { x: Math.round(box.width / 4), y: Math.round(box.height / 2) } });
+      await hover();
+      const tip = page.getByRole('tooltip').filter({ hasText: 'TOTAL' });
+      const total = tip.locator('.series-total b');
+      await expect(total).toHaveText('8,900.23');
+      for (const [label, amount] of [[fact, '7,234.56'], [forecast, '1,665.67']]) {
+        const row = tip.locator('div').filter({ hasText: label });
+        await expect(row.locator('b')).toContainText(amount);
+        const swatch = legend.filter({ hasText: label }).locator('span');
+        const color = await swatch.evaluate(el => getComputedStyle(el).backgroundColor);
+        await expect(row.locator('.series-marker')).toHaveCSS('background-color', color);
+      }
+      await legend.filter({ hasText: forecast }).click();
+      await hover();
+      await expect(tip).not.toContainText(forecast);
+      await expect(total).toHaveText('7,234.56');
+    }
+  } finally {
+    await page.goto('about:blank');
+    expect((await page.request.delete(uri + noteId)).ok()).toBe(true);
+  }
+});
+
 test('compact paragraph displays the saved title and Classic text layout', async ({ page }, testInfo) => {
   const name = 'Published paragraph layout ' + Date.now();
   const output = 'Balloon linked paragraph verified 42';
