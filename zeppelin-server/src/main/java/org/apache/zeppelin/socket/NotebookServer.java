@@ -18,6 +18,7 @@ package org.apache.zeppelin.socket;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
 import com.google.gson.reflect.TypeToken;
 
 import io.micrometer.core.instrument.Metrics;
@@ -40,6 +41,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Pattern;
 import jakarta.inject.Inject;
 import jakarta.inject.Provider;
 import jakarta.websocket.CloseReason;
@@ -137,6 +139,9 @@ public class NotebookServer implements AngularObjectRegistryListener,
   }
 
   private static final Logger LOGGER = LoggerFactory.getLogger(NotebookServer.class);
+  private static final Logger ACTIVITY_LOGGER =
+      LoggerFactory.getLogger("org.apache.zeppelin.socket.NotebookActivity");
+  private static final Pattern UI_MESSAGE_ID = Pattern.compile("[a-z0-9]{1,5}-[0-9]{1,16}");
   private static final Gson gson = new GsonBuilder()
       .setDateFormat("yyyy-MM-dd'T'HH:mm:ssZ")
       .registerTypeAdapter(Date.class, new NotebookImportDeserializer())
@@ -767,6 +772,25 @@ public class NotebookServer implements AngularObjectRegistryListener,
     return true;
   }
 
+  private static void logNotebookActivity(
+      Message request, ServiceContext context, String noteId, String paragraphId) {
+    if (!ACTIVITY_LOGGER.isInfoEnabled()) {
+      return;
+    }
+    JsonObject event = new JsonObject();
+    event.addProperty("op", request.op.name());
+    event.addProperty("user", context.getAutheInfo().getUser());
+    event.addProperty("noteId", noteId);
+    if (paragraphId != null) {
+      event.addProperty("paragraphId", paragraphId);
+    }
+    // Both bundled UIs send <tab nonce>-<sequence>. Other clients can omit this field.
+    if (request.msgId != null && UI_MESSAGE_ID.matcher(request.msgId).matches()) {
+      event.addProperty("msgId", request.msgId);
+    }
+    ACTIVITY_LOGGER.info("notebook_activity {}", event);
+  }
+
   private void getNote(NotebookSocket conn, ServiceContext context, Message fromMessage) throws IOException {
     String noteId = (String) fromMessage.get("id");
     if (noteId == null) {
@@ -785,6 +809,7 @@ public class NotebookServer implements AngularObjectRegistryListener,
                   "run", authorizationService.isRunner(noteId, context.getUserAndRoles())));
             }
             conn.send(serializeMessage(reply));
+            logNotebookActivity(fromMessage, context, note.getId(), null);
             updateAngularObjectRegistry(conn, note);
             sendAllAngularObjects(note, context.getAutheInfo().getUser(),
                 conn);
@@ -804,6 +829,7 @@ public class NotebookServer implements AngularObjectRegistryListener,
           public void onSuccess(Note note, ServiceContext context) throws IOException {
             connectionManager.addNoteConnection(note.getId(), conn);
             conn.send(serializeMessage(new Message(OP.NOTE).put("note", note)));
+            logNotebookActivity(fromMessage, context, note.getId(), null);
             updateAngularObjectRegistry(conn, note);
             sendAllAngularObjects(note, context.getAutheInfo().getUser(), conn);
           }
@@ -1093,6 +1119,7 @@ public class NotebookServer implements AngularObjectRegistryListener,
           @Override
           public void onSuccess(Paragraph p, ServiceContext context) throws IOException {
             super.onSuccess(p, context);
+            logNotebookActivity(fromMessage, context, p.getNote().getId(), p.getId());
             if (p.getNote().isPersonalizedMode()) {
               Map<String, Paragraph> userParagraphMap = p.getNote().getParagraph(paragraphId).getUserParagraphMap();
               broadcastParagraphs(userParagraphMap, p, fromMessage.msgId);
@@ -1132,6 +1159,7 @@ public class NotebookServer implements AngularObjectRegistryListener,
           @Override
           public void onSuccess(String result, ServiceContext context) throws IOException {
             super.onSuccess(result, context);
+            logNotebookActivity(fromMessage, context, noteId2, paragraphId);
             Message message = new Message(OP.PATCH_PARAGRAPH)
                 .put("patch", result)
                 .put("paragraphId", paragraphId);
@@ -1225,6 +1253,7 @@ public class NotebookServer implements AngularObjectRegistryListener,
           @Override
           public void onSuccess(Paragraph p, ServiceContext context) throws IOException {
             super.onSuccess(p, context);
+            logNotebookActivity(fromMessage, context, p.getNote().getId(), p.getId());
             connectionManager.broadcast(p.getNote().getId(), new Message(OP.PARAGRAPH_REMOVED).put("id", p.getId()));
           }
         });
@@ -1431,6 +1460,7 @@ public class NotebookServer implements AngularObjectRegistryListener,
           @Override
           public void onSuccess(Paragraph result, ServiceContext context) throws IOException {
             super.onSuccess(result, context);
+            logNotebookActivity(fromMessage, context, result.getNote().getId(), result.getId());
             connectionManager.broadcast(result.getNote().getId(),
                 new Message(OP.PARAGRAPH_MOVED)
                     .put("id", paragraphId)
@@ -1456,6 +1486,10 @@ public class NotebookServer implements AngularObjectRegistryListener,
           @Override
           public void onSuccess(Paragraph p, ServiceContext context) throws IOException {
             super.onSuccess(p, context);
+            // COPY also calls updateParagraph, where the completed copy is recorded.
+            if (fromMessage.op == OP.INSERT_PARAGRAPH) {
+              logNotebookActivity(fromMessage, context, p.getNote().getId(), p.getId());
+            }
             broadcastNewParagraph(p.getNote(), p);
           }
         });

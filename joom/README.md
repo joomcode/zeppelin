@@ -8,6 +8,30 @@ This branch maintains the Joom behaviors documented in [PORTS.md](PORTS.md) on t
 unchanged Apache 0.12.1 API shape. Each functional change has its original commit
 references in the Git message and its own regression coverage.
 
+## Notebook activity in GCP Loki
+
+The server emits an INFO event under `org.apache.zeppelin.socket.NotebookActivity`
+when the WebSocket service accepts a notebook read or paragraph edit. To inspect
+opens by authenticated user and notebook, use this LogQL query:
+
+```logql
+{namespace="zeppelin", app="zeppelin-server-012", container="zeppelin"}
+  |= "notebook_activity "
+  | pattern "<_>notebook_activity <event>"
+  | line_format "{{.event}}"
+  | json
+  | op="GET_NOTE"
+```
+
+`RELOAD_NOTE` records explicit reloads. Paragraph edits carry `paragraphId` and
+the original operation (`COMMIT_PARAGRAPH`, `PATCH_PARAGRAPH`, `INSERT_PARAGRAPH`,
+`COPY_PARAGRAPH`, `PARAGRAPH_REMOVE`, or `MOVE_PARAGRAPH`). A copy produces one
+event with the new paragraph ID. The optional `msgId` consists of a tab prefix
+and sequence number. Both UIs may request the same notebook after reconnecting.
+Group reads by `user`, tab prefix and `noteId` when estimating visits. A GET event
+means that the server queued the notebook reply. The earlier 0.9 INFO records
+counted requests before authentication and use a different format.
+
 ## Build
 
 Product images are built explicitly from this branch. As with `joom-0.9` and its
