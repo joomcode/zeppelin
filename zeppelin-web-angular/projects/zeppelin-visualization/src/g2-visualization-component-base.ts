@@ -103,12 +103,21 @@ export abstract class G2VisualizationComponentBase implements OnDestroy {
       crosshairs: false,
       htmlContent: (title, items) => {
         const heading = config.mode === 'pieChart' ? '' : `<strong>${escape(String(title))}</strong>`;
-        const rows = items
-          .map(
-            item => `<div><span>${escape(String(item.name))}</span><b>${escape(formatChartValue(item.value))}</b></div>`
-          )
-          .join('');
-        return `<div class="zeppelin-chart-tooltip" role="tooltip">${heading}${rows}</div>`;
+        const rows = items.map(item => {
+          const marker = /^#[0-9a-f]{6}$/i.test(item.color)
+            ? `<i class="series-marker" aria-hidden="true" style="background-color:${item.color}"></i>`
+            : '';
+          return `<div><span>${marker}${escape(String(item.name))}</span><b>${escape(formatChartValue(item.value))}</b></div>`;
+        });
+        if (config.mode === 'stackedAreaChart' && items.length) {
+          // G2 supplies the visible points. Expanded labels include a percentage, so sum the original amounts.
+          const amounts: number[] = items.map(item => item.point._origin.__value__);
+          if (amounts.every(Number.isFinite)) {
+            const total = amounts.reduce((sum, amount) => sum + amount, 0);
+            rows.push(`<div class="series-total"><span>TOTAL</span><b>${formatChartValue(total)}</b></div>`);
+          }
+        }
+        return `<div class="zeppelin-chart-tooltip" role="tooltip">${heading}${rows.join('')}</div>`;
       }
     });
     return this.chart;
