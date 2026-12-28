@@ -33,11 +33,15 @@ with zipfile.ZipFile(release / f'zeppelin-web-{version}.war') as classic:
         raise ValueError('Classic WAR has no application bundle')
 for required in ['LICENSE', 'bin/zeppelin.sh', 'conf/zeppelin-site.xml.template',
                  f'lib/zeppelin-server-{version}.jar', f'interpreter/zeppelin-interpreter-shaded-{version}.jar',
-                 'interpreter/spark/scala-2.12', 'interpreter/bigquery', 'interpreter/jdbc',
+                 f'interpreter/spark/spark-interpreter-{version}.jar',
+                 f'interpreter/spark/scala-2.13/spark-scala-2.13-{version}.jar',
+                 'interpreter/spark/interpreter-setting.json', 'interpreter/bigquery', 'interpreter/jdbc',
                  'interpreter/livy', 'interpreter/md', 'interpreter/python', 'plugins/Launcher/K8sStandardInterpreterLauncher',
                  'plugins/NotebookRepo/GCSNotebookRepo', 'plugins/NotebookRepo/S3NotebookRepo']:
     if not (release / required).exists():
         raise FileNotFoundError(required)
+if (release / 'interpreter/spark/scala-2.12').exists():
+    raise ValueError('Unexpected Scala 2.12 Spark adapter in distribution')
 if (release / 'interpreter/spark/pyspark').exists():
     raise ValueError('Unexpected bundled PySpark in distribution')
 if context.exists():

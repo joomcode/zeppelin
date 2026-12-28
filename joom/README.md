@@ -41,8 +41,10 @@ Pass `--publish N` to also publish server image release `0.12.1-joom-N` to GAR.
 Datasci CI combines those artifacts directly with our Spark/analytics image,
 as in the 0.9 build, and deploys the matched test runtime.
 
-Build in a fresh checkout with JDK 11. The release uses the upstream
-`zeppelin-distribution` Maven assembly. It packages the server dependencies,
+Build in a fresh checkout with JDK 11 for Zeppelin and Temurin 25 for the
+Spark 4.2.1-joom-1 interpreter with Scala 2.13.18. The Spark artifacts must
+be available in the local Maven repository or via Maven settings.
+The upstream `zeppelin-distribution` Maven assembly packages the server dependencies,
 Angular and Classic UI WARs, interpreter modules configured for balloon, Kubernetes launcher,
 S3/GCS repositories, scripts and stock configuration from this revision.
 The Docker context adds the Jakarta-compatible remote-user extension and
@@ -50,6 +52,7 @@ The Docker context adds the Jakarta-compatible remote-user extension and
 
 ```sh
 export JAVA_HOME=/path/to/jdk-11
+export SPARK4_JAVA_HOME=/path/to/temurin-25
 bash joom/build.sh
 ```
 
@@ -65,31 +68,10 @@ in JFrog. GAR retention depends on the target repository and external deletion
 jobs. Record the release tag and digest together.
 
 Set both the chart server image and datasci interpreter build's `ZEPPELIN_IMAGE`
-to the resulting digest. Datasci supplies our Spark 3.5.3 fork, Java 17 and
-Python 3.11 for the driver and executors. The product's Maven tests use the
-upstream Spark API with provided scope. Validate the assembled pair in a
+to the resulting digest. The image includes the Spark 4.2 interpreter and
+the Scala 2.13 adapter. Datasci supplies Spark 4.2.1-joom-1, Temurin 25 and
+PySpark for the driver and executors. Validate the assembled pair in a
 fresh distributed session on balloon.
-
-### Spark 4.2 interpreter overlay
-
-Build the Spark 4.2 / Scala 2.13 interpreter with Temurin 25. Choose a new
-output directory whose parent exists. Maven must have access to the
-`4.2.1-joom-1` artifacts through its local repository or a Joom repository
-profile in Maven settings.
-
-```sh
-JAVA_HOME=/path/to/temurin-25 bash joom/build_spark42_interpreter.sh /path/to/overlay
-```
-
-Append `--offline` if the Maven distribution, plugins and dependencies are
-already cached. Set `MAVEN_CMD` to an absolute path to a local Maven executable
-to use it in place of `./mvnw`.
-
-In the Spark 4.2 interpreter image, replace the server distribution's
-`interpreter/spark` directory with the one in `zeppelin-spark42-interpreter.tar.gz`.
-It contains the shaded Spark interpreter, its settings and the Scala 2.13 adapter.
-The Spark image supplies Java, Scala, Spark, PySpark and Py4J. Package or publish
-the Zeppelin server separately with `joom/build.sh`.
 
 ## Browser regressions
 

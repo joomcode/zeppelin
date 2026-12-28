@@ -21,6 +21,13 @@ if [[ $# -gt 0 ]]; then
   release_number=$2
 fi
 : "${JAVA_HOME:?Set JAVA_HOME to a JDK 11 installation}"
+: "${SPARK4_JAVA_HOME:?Set SPARK4_JAVA_HOME to a Temurin 25 JDK}"
+if [[ ! -x $SPARK4_JAVA_HOME/bin/javac ]] ||
+   ! spark_java_version=$("$SPARK4_JAVA_HOME/bin/java" -version 2>&1) ||
+   [[ ! $spark_java_version =~ version[[:space:]]+\"25([.\"-]) || $spark_java_version != *Temurin* ]]; then
+  printf 'SPARK4_JAVA_HOME must point to a Temurin 25 JDK.\n' >&2
+  exit 2
+fi
 export MAVEN_OPTS="${MAVEN_OPTS:--Xmx3g}"
 # The upstream assembly includes complete directories (including notebooks).
 # Build from a fresh checkout to avoid mixing stale modules or local data into it.
@@ -30,11 +37,16 @@ if [[ -n "$(git status --porcelain --untracked-files=all)" ||
   exit 1
 fi
 mkdir -p joom/cache
-modules=zeppelin-server,markdown,shell,jdbc,livy,bigquery,spark/scala-2.12,zeppelin-plugins/launcher/k8s-standard,zeppelin-plugins/notebookrepo/gcs,zeppelin-plugins/notebookrepo/s3
+modules=zeppelin-server,markdown,shell,jdbc,livy,bigquery,python,rlang,zeppelin-plugins/launcher/k8s-standard,zeppelin-plugins/notebookrepo/gcs,zeppelin-plugins/notebookrepo/s3
 # Runtime Spark/PySpark comes from datasci's Spark image, not an Apache archive.
-common=(-B -ntp -pl "$modules" -am -Dmaven.gitcommitid.nativegit=true -Ddownload.plugin.skip=true -DskipBundledPySpark=true -Dcheckstyle.skip=true -Pspark-3.5 -Pspark-scala-2.12)
-./mvnw "${common[@]}" install -DskipTests
-./mvnw "${common[@]}" test -Dsurefire.failIfNoSpecifiedTests=false '-Dtest=AuthorizationPolicyTest,NoteAuthTest,NoteTest,LuceneSearchTest,GCSNotebookRepoTest,NotebookRepoPathValidationTest,NotebookServiceTest,NotebookActivityTest,NotebookRestApiTest#testRestParagraphEditsUpdateSearch,RemoteInterpreterCloseTest,ManagedInterpreterGroupTest,PooledRemoteFailureTest,BigQueryResultTest,DnsReadyTest,IndexHtmlServletTest,SparkUtilsTest,SparkInterpreterTest#testSparkInterpreter'
+common=(-B -ntp -Dmaven.gitcommitid.nativegit=true -Ddownload.plugin.skip=true -DskipBundledPySpark=true -Dcheckstyle.skip=true)
+./mvnw "${common[@]}" -pl "$modules" -am install -DskipTests
+./mvnw "${common[@]}" -pl "$modules" -am test -Dsurefire.failIfNoSpecifiedTests=false '-Dtest=AuthorizationPolicyTest,NoteAuthTest,NoteTest,LuceneSearchTest,GCSNotebookRepoTest,NotebookRepoPathValidationTest,NotebookServiceTest,NotebookActivityTest,NotebookRestApiTest#testRestParagraphEditsUpdateSearch,RemoteInterpreterCloseTest,ManagedInterpreterGroupTest,PooledRemoteFailureTest,BigQueryResultTest,DnsReadyTest,IndexHtmlServletTest'
+# Reuse the JDK 11 dependencies without rebuilding their staged artifacts on JDK 25.
+spark=(-pl spark,spark/spark-common,spark/interpreter,spark/spark-scala-parent,spark/scala-2.13 -Pspark-4.2)
+JAVA_HOME="$SPARK4_JAVA_HOME" ./mvnw "${common[@]}" "${spark[@]}" install -DskipTests
+JAVA_HOME="$SPARK4_JAVA_HOME" SPARK_LOCAL_IP=127.0.0.1 ./mvnw "${common[@]}" "${spark[@]}" test \
+  -Dsurefire.failIfNoSpecifiedTests=false '-Dtest=SparkVersionTest,SparkUtilsTest,SparkInterpreterTest#testSparkInterpreter,SparkSqlInterpreterTest#test'
 python3 joom/test_impersonation.py
 python3 joom/check_changed_style.py
 ./mvnw -B -ntp org.apache.maven.plugins:maven-install-plugin:3.1.2:install-file   -Dfile=joom/vendor/shiro-remote-user-0.0.1-SNAPSHOT.jar -DgroupId=com.joom.vendor   -DartifactId=shiro-remote-user -Dversion=0.0.1 -Dpackaging=jar -DgeneratePom=true
