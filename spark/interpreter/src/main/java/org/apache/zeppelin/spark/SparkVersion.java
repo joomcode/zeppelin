@@ -34,6 +34,8 @@ public class SparkVersion {
   public static final SparkVersion MIN_SUPPORTED_VERSION =  SPARK_3_3_0;
   public static final SparkVersion UNSUPPORTED_FUTURE_VERSION = SPARK_4_1_0;
 
+  private static final SparkVersion JOOM_SPARK_4_2_1 = SparkVersion.fromVersionString("4.2.1");
+
   private int version;
   private int majorVersion;
   private int minorVersion;
@@ -79,7 +81,8 @@ public class SparkVersion {
   }
 
   public boolean isUnsupportedVersion() {
-    return olderThan(MIN_SUPPORTED_VERSION) || newerThanEquals(UNSUPPORTED_FUTURE_VERSION);
+    return !equals(JOOM_SPARK_4_2_1)
+        && (olderThan(MIN_SUPPORTED_VERSION) || newerThanEquals(UNSUPPORTED_FUTURE_VERSION));
   }
 
   public static SparkVersion fromVersionString(String versionString) {

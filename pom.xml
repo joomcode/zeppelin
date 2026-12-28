@@ -104,6 +104,8 @@
     <scala.version>${scala.2.12.version}</scala.version>
     <scala.binary.version>2.12</scala.binary.version>
     <scala.2.12.version>2.12.20</scala.2.12.version>
+    <spark42.version>4.2.1-joom-1</spark42.version>
+    <spark42.scala.version>2.13.18</spark42.scala.version>
     <scalatest.version>3.2.19</scalatest.version>
     <scalacheck.version>1.18.1</scalacheck.version>
 

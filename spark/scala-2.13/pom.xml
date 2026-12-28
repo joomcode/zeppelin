@@ -37,6 +37,17 @@
     <spark.scala.compile.version>${spark.scala.version}</spark.scala.compile.version>
   </properties>
 
+  <profiles>
+    <profile>
+      <id>spark-4.2</id>
+      <properties>
+        <spark.version>${spark42.version}</spark.version>
+        <spark.scala.version>${spark42.scala.version}</spark.scala.version>
+        <plugin.scala.alchim31.version>4.9.10</plugin.scala.alchim31.version>
+      </properties>
+    </profile>
+  </profiles>
+
   <build>
     <plugins>
       <plugin>

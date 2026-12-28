@@ -38,6 +38,17 @@
         <spark.scala.compile.version>${spark.scala.binary.version}</spark.scala.compile.version>
     </properties>
 
+    <profiles>
+        <profile>
+            <id>spark-4.2</id>
+            <properties>
+                <spark.version>${spark42.version}</spark.version>
+                <spark.scala.version>${spark42.scala.version}</spark.scala.version>
+                <spark.scala.binary.version>2.13</spark.scala.binary.version>
+            </properties>
+        </profile>
+    </profiles>
+
     <dependencies>
         <dependency>
             <groupId>org.apache.zeppelin</groupId>

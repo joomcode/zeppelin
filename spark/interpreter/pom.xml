@@ -578,6 +578,53 @@
       </properties>
     </profile>
 
+    <profile>
+      <id>spark-4.2</id>
+      <properties>
+        <spark.version>${spark42.version}</spark.version>
+        <spark.scala.version>${spark42.scala.version}</spark.scala.version>
+        <spark.scala.binary.version>2.13</spark.scala.binary.version>
+        <protobuf.version>4.33.6</protobuf.version>
+        <py4j.version>0.10.9.9</py4j.version>
+        <libthrift.version>0.16.0</libthrift.version>
+        <plugin.scala.alchim31.version>4.9.10</plugin.scala.alchim31.version>
+        <!-- Direct Maven test JVMs do not get the options added by spark-submit. -->
+        <extraJavaTestArgs>
+          -XX:+IgnoreUnrecognizedVMOptions
+          --add-modules=jdk.incubator.vector
+          --add-opens=java.base/java.lang=ALL-UNNAMED
+          --add-opens=java.base/java.lang.invoke=ALL-UNNAMED
+          --add-opens=java.base/java.lang.reflect=ALL-UNNAMED
+          --add-opens=java.base/java.io=ALL-UNNAMED
+          --add-opens=java.base/java.net=ALL-UNNAMED
+          --add-opens=java.base/java.nio=ALL-UNNAMED
+          --add-opens=java.base/java.util=ALL-UNNAMED
+          --add-opens=java.base/java.util.concurrent=ALL-UNNAMED
+          --add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED
+          --add-opens=java.base/jdk.internal.ref=ALL-UNNAMED
+          --add-opens=java.base/sun.nio.ch=ALL-UNNAMED
+          --add-opens=java.base/sun.nio.cs=ALL-UNNAMED
+          --add-opens=java.base/sun.security.action=ALL-UNNAMED
+          --add-opens=java.base/sun.util.calendar=ALL-UNNAMED
+          --add-opens=java.security.jgss/sun.security.krb5=ALL-UNNAMED
+          -Dio.netty.tryReflectionSetAccessible=true
+          -Dio.netty.allocator.type=pooled
+          --sun-misc-unsafe-memory-access=allow
+          --enable-native-access=ALL-UNNAMED
+        </extraJavaTestArgs>
+      </properties>
+      <build>
+        <plugins>
+          <plugin>
+            <artifactId>maven-failsafe-plugin</artifactId>
+            <configuration>
+              <argLine>-Xmx2048m ${extraJavaTestArgs}</argLine>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+
     <!-- profile spark-x only affect spark version used in test -->
     <profile>
       <id>spark-3.5</id>

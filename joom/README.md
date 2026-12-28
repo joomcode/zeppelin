@@ -70,6 +70,27 @@ Python 3.11 for the driver and executors. The product's Maven tests use the
 upstream Spark API with provided scope. Validate the assembled pair in a
 fresh distributed session on balloon.
 
+### Spark 4.2 interpreter overlay
+
+Build the Spark 4.2 / Scala 2.13 interpreter with Temurin 25. Choose a new
+output directory whose parent exists. Maven must have access to the
+`4.2.1-joom-1` artifacts through its local repository or a Joom repository
+profile in Maven settings.
+
+```sh
+JAVA_HOME=/path/to/temurin-25 bash joom/build_spark42_interpreter.sh /path/to/overlay
+```
+
+Append `--offline` if the Maven distribution, plugins and dependencies are
+already cached. Set `MAVEN_CMD` to an absolute path to a local Maven executable
+to use it in place of `./mvnw`.
+
+In the Spark 4.2 interpreter image, replace the server distribution's
+`interpreter/spark` directory with the one in `zeppelin-spark42-interpreter.tar.gz`.
+It contains the shaded Spark interpreter, its settings and the Scala 2.13 adapter.
+The Spark image supplies Java, Scala, Spark, PySpark and Py4J. Package or publish
+the Zeppelin server separately with `joom/build.sh`.
+
 ## Browser regressions
 
 Against an isolated Shiro fixture, provide the private credentials-file path:

@@ -60,6 +60,17 @@
         <module>spark-common</module>
     </modules>
 
+    <profiles>
+        <profile>
+            <id>spark-4.2</id>
+            <properties>
+                <spark.version>${spark42.version}</spark.version>
+                <spark.scala.binary.version>2.13</spark.scala.binary.version>
+                <hadoop.version>3.5.0</hadoop.version>
+            </properties>
+        </profile>
+    </profiles>
+
     <build>
         <plugins>
             <plugin>
